@@ -19188,6 +19188,21 @@ const getScheduleClientBadges = (
 
       if (
         matchedClient &&
+        appointmentLoyaltyType !==
+          currentClientLoyaltyType &&
+        orderCanUpdateProfile &&
+        orderToVisits(
+          value,
+          appointmentLoyaltyType
+        ) !== null
+      ) {
+        alert(
+          "موعد العميلة الإضافية مسجل بنظام ولاء سابق. لن يتم تحديث عداد الولاء في البروفايل تلقائيًا. يرجى مراجعة الكرت."
+        );
+      }
+
+      if (
+        matchedClient &&
         visitsValue !== null &&
         orderCanUpdateProfile &&
         canAppointmentUpdateLoyaltyCounter(
@@ -21199,14 +21214,18 @@ const getScheduleClientBadges = (
           : "classic";
 
       /*
-        الموعد المسجل بنظام ولاء سابق
-        لا يخصم من نظام الولاء الحالي.
+        حماية عداد الولاء عند إلغاء
+        موعد مسجل بنظام ولاء سابق.
       */
 
       if (
         appointmentLoyaltyType !==
         currentClientLoyaltyType
       ) {
+        alert(
+          "نظام ولاء الموعد مختلف عن نظام ولاء البروفايل الحالي. لم يتم خصم الطبعة تلقائيًا. يرجى مراجعة عداد الولاء."
+        );
+
         return false;
       }
 
@@ -23507,6 +23526,21 @@ const handleScheduleRowAction = (rowIndex, action) => {
         !excludedOrderStatuses.includes(
           appointmentStatus
         );
+
+      if (
+        matchedClientForOrder &&
+        appointmentLoyaltyType !==
+          currentClientLoyaltyType &&
+        orderCanUpdateProfile &&
+        orderToVisits(
+          value,
+          appointmentLoyaltyType
+        ) !== null
+      ) {
+        alert(
+          "الموعد مسجل بنظام ولاء سابق. لن يتم تحديث عداد الولاء في البروفايل تلقائيًا. يرجى مراجعة الكرت."
+        );
+      }
 
       if (
         matchedClientForOrder &&
@@ -70248,18 +70282,7 @@ if (screen === "potentialClients") {
                     : "التحويل إلى الولاء الجديد"}
                 </button>
 
-                <div
-                  style={{
-                    color: "#8a6750",
-                    fontSize: "10px",
-                    lineHeight: "1.7",
-                    textAlign: "center",
-                    marginTop: "9px",
-                  }}
-                >
-                  يتم الاحتفاظ بعدد الطبعات ورقم دورة الكرت
-                  عند التحويل.
-                </div>
+
               </>
             )}
           </div>
