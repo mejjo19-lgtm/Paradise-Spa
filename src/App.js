@@ -1683,6 +1683,12 @@ const [scheduleUndoStack, setScheduleUndoStack] = useState([]);
 const [scheduleRedoStack, setScheduleRedoStack] = useState([]);
 const [additionalClientModal, setAdditionalClientModal] = useState(null);
 
+// PARADISE SERVICE BUILDER
+const [
+  serviceBuilderModal,
+  setServiceBuilderModal,
+] = useState(null);
+
 const [
   splitPaymentModal,
   setSplitPaymentModal,
@@ -3306,6 +3312,7 @@ function fetchSharedClientLists() {
 
         setAdditionalClientModal(null);
         setAdditionalClientPhoneNotice("");
+        setServiceBuilderModal(null);
       };
 
     closeStaleTransientModals();
@@ -3394,6 +3401,15 @@ function fetchSharedClientLists() {
     selectedScheduleDate,
     setSelectedScheduleDate,
   ] = useState(todayDate);
+
+  useEffect(() => {
+    setServiceBuilderModal(null);
+  }, [
+    screen,
+    selectedScheduleDate,
+    isLoggedIn,
+    loggedInAuthUserId,
+  ]);
 
   const [
     selectedDeliveryDate,
@@ -12489,7 +12505,6 @@ const stepScheduleOrder = (
   ];
   const serviceOptions = [
     "",
-    
     "Mani/Pedi",
     "Mani/Pedi With Color",
     "Mani/Pedi With Color Hand Only",
@@ -12500,6 +12515,2153 @@ const stepScheduleOrder = (
     "Massage Relaxing 60 Mins + Mani/Pedi",
     "Massage Hot Stone 60 Mins + Mani/Pedi",
   ];
+
+  // ==========================================
+  // PARADISE SERVICE BUILDER
+  // ==========================================
+
+  const serviceBuilderMassageTypes = [
+    ["relaxing", "Relaxing", "استرخائي"],
+    ["swedish", "Swedish", "سويدي"],
+    ["hot_stone", "Hot Stone", "أحجار ساخنة"],
+    ["therapeutic", "Therapeutic", "علاجي"],
+    ["deep_tissue", "Deep Tissue", "الأنسجة العميقة"],
+    ["cupping", "Cupping", "كاسات الهواء"],
+    ["prenatal", "Prenatal", "الحوامل"],
+    ["lymphatic", "Lymphatic", "لمفاوي"],
+    ["reflexology", "Reflexology", "ريفلكسولوجي"],
+  ].map(([id, en, ar]) => ({
+    id,
+    en,
+    ar,
+  }));
+
+  const serviceBuilderMassageDurations = [
+    30,
+    60,
+    90,
+    120,
+  ];
+
+  const serviceBuilderNailTypes = [
+    [
+      "classic_mani_pedi",
+      "Classic Mani/Pedi",
+      "كلاسيك بدكير منكير",
+    ],
+    [
+      "gel_mani_pedi",
+      "Gel Mani/Pedi",
+      "جل بدكير منكير",
+    ],
+    [
+      "classic_manicure",
+      "Classic Manicure",
+      "كلاسيك منكير",
+    ],
+    [
+      "classic_pedicure",
+      "Classic Pedicure",
+      "كلاسيك بدكير",
+    ],
+    [
+      "trim_file",
+      "Trim & File",
+      "قص وبرد",
+    ],
+    [
+      "trim",
+      "Trim",
+      "قص",
+    ],
+    [
+      "file",
+      "File",
+      "برد",
+    ],
+  ].map(([id, en, ar]) => ({
+    id,
+    en,
+    ar,
+  }));
+
+  const serviceBuilderNailColors = [
+    ["none", "Without Color", "بدون لون"],
+    ["hand", "Hand Only", "لون يد"],
+    ["feet", "Feet Only", "لون قدم"],
+    ["both", "Hand & Feet", "لون يد وقدم"],
+  ].map(([id, en, ar]) => ({
+    id,
+    en,
+    ar,
+  }));
+
+  const serviceBuilderNailAreas = [
+    ["hand", "Hand Only", "لليد"],
+    ["feet", "Feet Only", "للقدم"],
+    ["both", "Hand & Feet", "لليد والقدم"],
+  ].map(([id, en, ar]) => ({
+    id,
+    en,
+    ar,
+  }));
+
+  const serviceBuilderKidsTypes = [
+    [
+      "kids_mani_pedi",
+      "Kids Mani/Pedi With Color",
+      "بدكير منكير أطفال شامل اللون",
+    ],
+    [
+      "kids_massage",
+      "Kids Massage",
+      "مساج أطفال",
+    ],
+    [
+      "kids_package",
+      "Kids Massage + Mani/Pedi",
+      "مساج وبدكير منكير أطفال",
+    ],
+  ].map(([id, en, ar]) => ({
+    id,
+    en,
+    ar,
+  }));
+
+  const serviceBuilderKidsDurations = [
+    30,
+    45,
+    60,
+  ];
+
+  const formatServiceBuilderDuration = (
+    minutes,
+    language = "en"
+  ) => {
+    const duration = Number(minutes || 0);
+
+    if (
+      !Number.isFinite(duration) ||
+      duration <= 0
+    ) {
+      return "";
+    }
+
+    if (language === "ar") {
+      if (duration === 60) {
+        return "ساعة";
+      }
+
+      if (duration === 90) {
+        return "ساعة ونصف";
+      }
+
+      if (duration === 120) {
+        return "ساعتين";
+      }
+
+      return `${duration} دقيقة`;
+    }
+
+    if (
+      duration >= 120 &&
+      duration % 60 === 0
+    ) {
+      return `${duration / 60}hrs`;
+    }
+
+    return `${duration} Mins`;
+  };
+
+  const getServiceBuilderItemDetails = (item = {}) => {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      Array.isArray(item)
+    ) {
+      return null;
+    }
+
+    const category = item.category;
+    const duration = Number(item.duration || 0);
+
+    const durationEn =
+      formatServiceBuilderDuration(duration, "en");
+
+    const durationAr =
+      formatServiceBuilderDuration(duration, "ar");
+
+    // MASSAGE
+    if (category === "massage") {
+      const type = serviceBuilderMassageTypes.find(
+        (option) => option.id === item.type
+      );
+
+      if (
+        !type ||
+        !serviceBuilderMassageDurations.includes(duration)
+      ) {
+        return null;
+      }
+
+      return {
+        en: `Massage ${type.en} ${durationEn}`,
+        ar: `مساج ${type.ar} ${durationAr}`,
+        reportCategory: "Massage",
+        massageMinutes: duration,
+        packageMinutes: 0,
+      };
+    }
+
+    // NAILS
+    if (category === "nails") {
+      const type = serviceBuilderNailTypes.find(
+        (option) => option.id === item.type
+      );
+
+      if (!type) {
+        return null;
+      }
+
+      const isTrimService = [
+        "trim_file",
+        "trim",
+        "file",
+      ].includes(type.id);
+
+      let en = type.en;
+      let ar = type.ar;
+
+      if (isTrimService) {
+        const area = serviceBuilderNailAreas.find(
+          (option) => option.id === item.area
+        );
+
+        if (!area) {
+          return null;
+        }
+
+        en += ` (${area.en})`;
+        ar += ` ${area.ar}`;
+      } else {
+        const color = serviceBuilderNailColors.find(
+          (option) => option.id === (item.color || "none")
+        );
+
+        if (!color) {
+          return null;
+        }
+
+        if (color.id !== "none") {
+          en += ` With Color ${color.en}`;
+          ar += ` مع ${color.ar}`;
+        }
+      }
+
+      return {
+        en,
+        ar,
+        reportCategory: "Mani & Pedi",
+        massageMinutes: 0,
+        packageMinutes: 0,
+      };
+    }
+
+    // KIDS SPA
+    if (category === "kids") {
+      const type = serviceBuilderKidsTypes.find(
+        (option) => option.id === item.type
+      );
+
+      if (!type) {
+        return null;
+      }
+
+      const requiresDuration =
+        type.id !== "kids_mani_pedi";
+
+      if (
+        requiresDuration &&
+        !serviceBuilderKidsDurations.includes(duration)
+      ) {
+        return null;
+      }
+
+      return {
+        en: requiresDuration
+          ? `${type.en} ${durationEn}`
+          : type.en,
+
+        ar: requiresDuration
+          ? `${type.ar} ${durationAr}`
+          : type.ar,
+
+        reportCategory: "Kids Spa",
+
+        massageMinutes:
+          type.id === "kids_massage"
+            ? duration
+            : 0,
+
+        packageMinutes:
+          type.id === "kids_package"
+            ? duration
+            : 0,
+      };
+    }
+
+    // CUSTOM / LEGACY SERVICES
+    if (category === "custom") {
+      const en = String(item.en || "").trim();
+      const ar = String(item.ar || "").trim();
+
+      if (!en) {
+        return null;
+      }
+
+      return {
+        en,
+        ar,
+        reportCategory:
+          item.reportCategory || "",
+
+        massageMinutes: 0,
+        packageMinutes: 0,
+      };
+    }
+
+    return null;
+  };
+
+  const getServiceBuilderSummary = (items = []) => {
+    const details = (
+      Array.isArray(items) ? items : []
+    )
+      .map(getServiceBuilderItemDetails)
+      .filter(Boolean);
+
+    return {
+      en: details
+        .map((item) => item.en)
+        .join(" + "),
+
+      ar: details
+        .map((item) => item.ar)
+        .filter(Boolean)
+        .join("\n"),
+
+      massageMinutes: details.reduce(
+        (total, item) =>
+          total + item.massageMinutes,
+        0
+      ),
+
+      packageMinutes: details.reduce(
+        (total, item) =>
+          total + item.packageMinutes,
+        0
+      ),
+
+      serviceCount: details.length,
+
+      details,
+    };
+  };
+
+  const createServiceBuilderDraft = (
+    category = "massage"
+  ) => {
+    const defaults = {
+      massage: {
+        category: "massage",
+        type: "relaxing",
+        duration: 60,
+      },
+
+      nails: {
+        category: "nails",
+        type: "classic_mani_pedi",
+        color: "none",
+        area: "both",
+      },
+
+      kids: {
+        category: "kids",
+        type: "kids_mani_pedi",
+        duration: 60,
+      },
+
+      custom: {
+        category: "custom",
+        en: "",
+        ar: "",
+        reportCategory: "Other",
+      },
+    };
+
+    return {
+      ...(defaults[category] || defaults.massage),
+      isFree: false,
+    };
+  };
+
+  const updateServiceBuilderDraft = (
+    field,
+    value
+  ) => {
+    setServiceBuilderModal((previous) => {
+      if (!previous) {
+        return previous;
+      }
+
+      return {
+        ...previous,
+
+        draft: {
+          ...previous.draft,
+          [field]: value,
+        },
+      };
+    });
+  };
+
+  const changeServiceBuilderCategory = (
+    category
+  ) => {
+    setServiceBuilderModal((previous) => {
+      if (!previous) {
+        return previous;
+      }
+
+      return {
+        ...previous,
+        draft: createServiceBuilderDraft(category),
+        editIndex: -1,
+      };
+    });
+  };
+
+  const addServiceBuilderItem = () => {
+    setServiceBuilderModal((previous) => {
+      if (!previous) {
+        return previous;
+      }
+
+      const draft = previous.draft;
+
+      const details =
+        getServiceBuilderItemDetails(draft);
+
+      if (!details) {
+        return {
+          ...previous,
+          error: "Please complete the service details.",
+        };
+      }
+
+      if (
+        draft.category === "custom" &&
+        !String(draft.ar || "").trim()
+      ) {
+        return {
+          ...previous,
+          error: "Please enter the Arabic service name.",
+        };
+      }
+
+      const nextItems = [
+        ...(previous.items || []),
+      ];
+
+      if (
+        previous.editIndex >= 0 &&
+        previous.editIndex < nextItems.length
+      ) {
+        nextItems[previous.editIndex] = {
+          ...draft,
+        };
+      } else {
+        nextItems.push({
+          ...draft,
+        });
+      }
+
+      return {
+        ...previous,
+        items: nextItems,
+        editIndex: -1,
+        error: "",
+
+        draft: createServiceBuilderDraft(
+          draft.category
+        ),
+      };
+    });
+  };
+
+  const editServiceBuilderItem = (itemIndex) => {
+    setServiceBuilderModal((previous) => {
+      if (
+        !previous ||
+        !previous.items?.[itemIndex]
+      ) {
+        return previous;
+      }
+
+      return {
+        ...previous,
+        editIndex: itemIndex,
+        error: "",
+
+        draft: {
+          ...previous.items[itemIndex],
+        },
+      };
+    });
+  };
+
+  const removeServiceBuilderItem = (itemIndex) => {
+    setServiceBuilderModal((previous) => {
+      if (!previous) {
+        return previous;
+      }
+
+      return {
+        ...previous,
+
+        items: previous.items.filter(
+          (_, index) => index !== itemIndex
+        ),
+
+        draft: createServiceBuilderDraft(
+          previous.draft.category
+        ),
+
+        editIndex: -1,
+        error: "",
+      };
+    });
+  };
+
+  const renderServiceBuilderModal = (onSave) => {
+    if (!serviceBuilderModal) {
+      return null;
+    }
+
+    const {
+      draft,
+      items = [],
+      editIndex = -1,
+      error,
+    } = serviceBuilderModal;
+
+    const summary =
+      getServiceBuilderSummary(items);
+
+    const renderChoices = (
+      options,
+      field
+    ) => (
+      <div className="ps-sb-choices">
+        {options.map((option) => (
+          <button
+            type="button"
+            key={option.id}
+            className={
+              draft[field] === option.id
+                ? "ps-sb-choice selected"
+                : "ps-sb-choice"
+            }
+            onClick={() =>
+              updateServiceBuilderDraft(
+                field,
+                option.id
+              )
+            }
+          >
+            {option.en}
+          </button>
+        ))}
+      </div>
+    );
+
+    const renderDurations = (durations) =>
+      renderChoices(
+        durations.map((minutes) => ({
+          id: minutes,
+          en: formatServiceBuilderDuration(
+            minutes
+          ),
+        })),
+        "duration"
+      );
+
+    const isTrimService = [
+      "trim_file",
+      "trim",
+      "file",
+    ].includes(draft.type);
+
+    return createPortal(
+      <div
+        className="ps-sb-overlay"
+        onKeyDown={(event) => {
+          event.stopPropagation();
+
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setServiceBuilderModal(null);
+          }
+        }}
+      >
+        <style>{`
+          .ps-sb-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 20000;
+            background: rgba(46, 34, 26, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            box-sizing: border-box;
+          }
+
+          .ps-sb-modal {
+            width: 100%;
+            max-width: 960px;
+            max-height: 92vh;
+            max-height: 92dvh;
+            background: #faf6f0;
+            color: #654b38;
+            border-radius: 18px;
+            box-shadow: 0 18px 60px rgba(0,0,0,.24);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            font-family: inherit;
+            box-sizing: border-box;
+          }
+
+          .ps-sb-header {
+            padding: 18px 22px;
+            background: #b99b82;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+          }
+
+          .ps-sb-body {
+            padding: 18px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            min-height: 0;
+          }
+
+          .ps-sb-layout {
+            display: grid;
+            grid-template-columns:
+              minmax(0, 1.2fr) minmax(0, 1fr);
+            gap: 16px;
+          }
+
+          .ps-sb-panel {
+            min-width: 0;
+            background: #fffdf9;
+            border: 1px solid #dfcdbd;
+            border-radius: 12px;
+            padding: 14px;
+            box-sizing: border-box;
+          }
+
+          .ps-sb-tabs,
+          .ps-sb-choices {
+            display: grid;
+            grid-template-columns:
+              repeat(2, minmax(0, 1fr));
+            gap: 8px;
+          }
+
+          .ps-sb-choice,
+          .ps-sb-action {
+            min-height: 44px;
+            border: 1px solid #d6c0ae;
+            border-radius: 9px;
+            background: #f7efe6;
+            color: #654b38;
+            padding: 10px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+          }
+
+          .ps-sb-choice.selected,
+          .ps-sb-primary {
+            background: #80604a;
+            border-color: #80604a;
+            color: white;
+          }
+
+          .ps-sb-label {
+            display: block;
+            margin: 16px 0 8px;
+            font-weight: 700;
+            font-size: 14px;
+          }
+
+          .ps-sb-input {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px;
+            border: 1px solid #d6c0ae;
+            background: white;
+            color: #654b38;
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-family: inherit;
+            font-size: 16px;
+          }
+
+          .ps-sb-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 0;
+            border-bottom: 1px solid #e8dbcf;
+          }
+
+          .ps-sb-item-text {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            font-size: 14px;
+          }
+
+          .ps-sb-footer {
+            display: flex;
+            gap: 10px;
+            padding: 14px 18px;
+            padding-bottom:
+              max(14px, env(safe-area-inset-bottom));
+            border-top: 1px solid #dfcdbd;
+            background: #faf6f0;
+            flex-shrink: 0;
+          }
+
+          .ps-sb-total {
+            background: #efe1d3;
+            padding: 12px;
+            border-radius: 9px;
+            margin-top: 14px;
+            overflow-wrap: anywhere;
+          }
+
+          .ps-sb-modal button:focus-visible {
+            outline: 2px solid #654b38;
+            outline-offset: 2px;
+          }
+
+          .ps-sb-modal button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+          }
+
+          @media (max-width: 700px) {
+            .ps-sb-overlay {
+              padding: 8px;
+            }
+
+            .ps-sb-modal {
+              max-height: 96vh;
+              max-height: 96dvh;
+              border-radius: 12px;
+            }
+
+            .ps-sb-layout {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            .ps-sb-body {
+              padding: 10px;
+            }
+
+            .ps-sb-header {
+              padding: 12px 14px;
+            }
+
+            .ps-sb-panel {
+              padding: 12px;
+            }
+
+            .ps-sb-footer {
+              padding: 10px;
+              padding-bottom:
+                max(10px, env(safe-area-inset-bottom));
+            }
+          }
+        `}</style>
+
+        <div
+          className="ps-sb-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Select Services"
+        >
+          <div className="ps-sb-header">
+            <div>
+              <strong style={{ fontSize: 20 }}>
+                Select Services
+              </strong>
+
+              <div style={{ fontSize: 12, marginTop: 4 }}>
+                PARADISE SPA
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="ps-sb-action"
+              aria-label="Close"
+              onClick={() =>
+                setServiceBuilderModal(null)
+              }
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="ps-sb-body">
+            <div className="ps-sb-layout">
+
+              {/* SERVICE OPTIONS */}
+              <div className="ps-sb-panel">
+                <div className="ps-sb-tabs">
+                  {[
+                    ["massage", "Massage"],
+                    ["nails", "Nails"],
+                    ["kids", "Kids Spa"],
+                    ["custom", "Other"],
+                  ].map(([id, title]) => (
+                    <button
+                      type="button"
+                      key={id}
+                      className={
+                        draft.category === id
+                          ? "ps-sb-choice selected"
+                          : "ps-sb-choice"
+                      }
+                      onClick={() =>
+                        changeServiceBuilderCategory(id)
+                      }
+                    >
+                      {title}
+                    </button>
+                  ))}
+                </div>
+
+                {draft.category === "massage" && (
+                  <>
+                    <label className="ps-sb-label">
+                      Massage Type
+                    </label>
+
+                    {renderChoices(
+                      serviceBuilderMassageTypes,
+                      "type"
+                    )}
+
+                    <label className="ps-sb-label">
+                      Duration
+                    </label>
+
+                    {renderDurations(
+                      serviceBuilderMassageDurations
+                    )}
+                  </>
+                )}
+
+                {draft.category === "nails" && (
+                  <>
+                    <label className="ps-sb-label">
+                      Nail Service
+                    </label>
+
+                    {renderChoices(
+                      serviceBuilderNailTypes,
+                      "type"
+                    )}
+
+                    <label className="ps-sb-label">
+                      {isTrimService
+                        ? "Hand / Feet"
+                        : "Nail Polish"}
+                    </label>
+
+                    {isTrimService
+                      ? renderChoices(
+                          serviceBuilderNailAreas,
+                          "area"
+                        )
+                      : renderChoices(
+                          serviceBuilderNailColors,
+                          "color"
+                        )}
+                  </>
+                )}
+
+                {draft.category === "kids" && (
+                  <>
+                    <label className="ps-sb-label">
+                      Kids Spa Service
+                    </label>
+
+                    {renderChoices(
+                      serviceBuilderKidsTypes,
+                      "type"
+                    )}
+
+                    {draft.type !== "kids_mani_pedi" && (
+                      <>
+                        <label className="ps-sb-label">
+                          Duration
+                        </label>
+
+                        {renderDurations(
+                          serviceBuilderKidsDurations
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+
+                {draft.category === "custom" && (
+                  <>
+                    <label className="ps-sb-label">
+                      Service Name — English
+                    </label>
+
+                    <input
+                      className="ps-sb-input"
+                      value={draft.en || ""}
+                      onChange={(event) =>
+                        updateServiceBuilderDraft(
+                          "en",
+                          event.target.value
+                        )
+                      }
+                    />
+
+                    <label className="ps-sb-label">
+                      اسم الخدمة بالعربي
+                    </label>
+
+                    <input
+                      className="ps-sb-input"
+                      dir="rtl"
+                      value={draft.ar || ""}
+                      onChange={(event) =>
+                        updateServiceBuilderDraft(
+                          "ar",
+                          event.target.value
+                        )
+                      }
+                    />
+
+                    <label className="ps-sb-label">
+                      Report Category
+                    </label>
+
+                    <select
+                      className="ps-sb-input"
+                      value={
+                        draft.reportCategory || "Other"
+                      }
+                      onChange={(event) =>
+                        updateServiceBuilderDraft(
+                          "reportCategory",
+                          event.target.value
+                        )
+                      }
+                    >
+                      {[
+                        "Massage",
+                        "Mani & Pedi",
+                        "Kids Spa",
+                        "Moroccan Bath",
+                        "Package",
+                        "Other",
+                      ].map((category) => (
+                        <option
+                          key={category}
+                          value={category}
+                        >
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "14px 0",
+                    minHeight: 24,
+                    fontSize: 14,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.isFree)}
+                    onChange={(event) =>
+                      updateServiceBuilderDraft(
+                        "isFree",
+                        event.target.checked
+                      )
+                    }
+                    style={{
+                      width: 20,
+                      height: 20,
+                      accentColor: "#80604a",
+                    }}
+                  />
+
+                  Free / Gift Redemption
+                  — خدمة مجانية أو استلام هدية
+                </label>
+
+                <button
+                  type="button"
+                  className="ps-sb-action ps-sb-primary"
+                  style={{ width: "100%" }}
+                  onClick={addServiceBuilderItem}
+                >
+                  {editIndex >= 0
+                    ? "Update Service"
+                    : "+ Add Service"}
+                </button>
+
+                {error && (
+                  <div
+                    style={{
+                      color: "#a34444",
+                      marginTop: 10,
+                      fontSize: 13,
+                    }}
+                  >
+                    {error}
+                  </div>
+                )}
+              </div>
+
+              {/* SELECTED SERVICES */}
+              <div className="ps-sb-panel">
+                <strong>
+                  Selected Services ({items.length})
+                </strong>
+
+                {items.length === 0 && (
+                  <div
+                    style={{
+                      textAlign: "center",
+                      padding: "28px 8px",
+                      color: "#a18b78",
+                      fontSize: 14,
+                    }}
+                  >
+                    No services selected
+                  </div>
+                )}
+
+                {items.map((item, index) => {
+                  const details =
+                    getServiceBuilderItemDetails(item);
+
+                  return (
+                    <div
+                      className="ps-sb-item"
+                      key={index}
+                    >
+                      <div className="ps-sb-item-text">
+                        <strong>
+                          {index + 1}. {details?.en || item.en || "-"}
+                        </strong>
+
+                        <div
+                          style={{
+                            fontSize: 12,
+                            marginTop: 5,
+                          }}
+                        >
+                          {details?.ar || ""}
+                        </div>
+
+                        {item.isFree && (
+                          <div
+                            style={{
+                              color: "#9564a5",
+                              marginTop: 5,
+                              fontWeight: 700,
+                              fontSize: 12,
+                            }}
+                          >
+                            Free Service
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        className="ps-sb-action"
+                        onClick={() =>
+                          editServiceBuilderItem(index)
+                        }
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        className="ps-sb-action"
+                        aria-label="Remove Service"
+                        style={{ color: "#a34444" }}
+                        onClick={() =>
+                          removeServiceBuilderItem(index)
+                        }
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+
+                <div className="ps-sb-total">
+                  Total Massage Duration
+
+                  <strong
+                    style={{
+                      display: "block",
+                      fontSize: 22,
+                      marginTop: 5,
+                    }}
+                  >
+                    {formatServiceBuilderDuration(
+                      summary.massageMinutes
+                    ) || "0 Mins"}
+                  </strong>
+                </div>
+
+                {summary.packageMinutes > 0 && (
+                  <div className="ps-sb-total">
+                    Kids Package Duration
+
+                    <strong
+                      style={{
+                        display: "block",
+                        marginTop: 5,
+                      }}
+                    >
+                      {formatServiceBuilderDuration(
+                        summary.packageMinutes
+                      )}
+                    </strong>
+                  </div>
+                )}
+
+                <label className="ps-sb-label">
+                  Schedule Preview
+                </label>
+
+                <div className="ps-sb-total">
+                  {summary.en || "—"}
+                </div>
+
+                <label className="ps-sb-label">
+                  Client Message Preview
+                </label>
+
+                <div
+                  className="ps-sb-total"
+                  dir="rtl"
+                  style={{
+                    whiteSpace: "pre-wrap",
+                    textAlign: "right",
+                  }}
+                >
+                  {summary.ar || "—"}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="ps-sb-footer">
+            <button
+              type="button"
+              className="ps-sb-action"
+              style={{ flex: 1 }}
+              onClick={() =>
+                setServiceBuilderModal(null)
+              }
+            >
+              Cancel
+            </button>
+
+            <button
+              type="button"
+              className="ps-sb-action ps-sb-primary"
+              style={{ flex: 2 }}
+              disabled={editIndex >= 0}
+              onClick={() => onSave(items)}
+            >
+              Save Services
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  };
+
+  const getSavedServiceBuilderItems = (
+    appointment = {},
+    field = "services"
+  ) => {
+    const serviceText = String(
+      appointment[field] || ""
+    ).trim();
+
+    const savedItems =
+      appointment.serviceBuilderItems;
+
+    if (
+      Array.isArray(savedItems) &&
+      savedItems.every(
+        (item) =>
+          Boolean(
+            getServiceBuilderItemDetails(item)
+          )
+      ) &&
+      getServiceBuilderSummary(savedItems).en ===
+        serviceText
+    ) {
+      return savedItems.map(
+        (item) => ({ ...item })
+      );
+    }
+
+    if (!serviceText) {
+      return [];
+    }
+
+    const parsedLegacyItems =
+      parseLegacyServiceBuilderItems(
+        serviceText
+      );
+
+    if (
+      Array.isArray(parsedLegacyItems) &&
+      parsedLegacyItems.length > 0
+    ) {
+      return parsedLegacyItems;
+    }
+
+    // المحافظة على الخدمات غير المعروفة.
+    return [
+      {
+        category: "custom",
+        en: serviceText,
+        ar: "",
+        reportCategory: "",
+        isFree: false,
+        legacy: true,
+      },
+    ];
+  };
+
+  const isServiceBuilderInvoiceLocked = (
+    row,
+    extraIndex = null
+  ) => {
+    if (extraIndex === null) {
+      return Boolean(
+        row.invoiceLinks?.primary
+      );
+    }
+
+    const extraClient =
+      getAdditionalClientsForRow(row)[extraIndex];
+
+    if (!extraClient) {
+      return true;
+    }
+
+    const identity = String(
+      extraClient.id ||
+      extraClient.clientId ||
+      normalizeDigits(extraClient.phone) ||
+      String(extraClient.name || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "-") ||
+      `extra-${extraIndex}`
+    );
+
+    return Boolean(
+      row.invoiceLinks?.[
+        `additional:${identity}`
+      ]
+    );
+  };
+
+  const openScheduleServiceBuilder = (
+    rowIndex,
+    extraIndex = null
+  ) => {
+    if (
+      !ensureSystemWritable() ||
+      !canEditData
+    ) {
+      return;
+    }
+
+    const row =
+      getRowsForDate(selectedScheduleDate)[
+        rowIndex
+      ];
+
+    if (!row) {
+      return;
+    }
+
+    if (
+      isServiceBuilderInvoiceLocked(
+        row,
+        extraIndex
+      )
+    ) {
+      alert(
+        "لا يمكن تعديل الخدمات لأن الفاتورة النهائية صدرت."
+      );
+
+      return;
+    }
+
+    const appointment =
+      extraIndex === null
+        ? row
+        : getAdditionalClientsForRow(row)[
+            extraIndex
+          ];
+
+    if (!appointment) {
+      return;
+    }
+
+    const items =
+      getSavedServiceBuilderItems(
+        appointment,
+        extraIndex === null
+          ? "services"
+          : "service"
+      );
+
+    setServiceBuilderModal({
+      date: selectedScheduleDate,
+      rowIndex,
+      extraIndex,
+
+      originalRowSnapshot:
+        JSON.stringify(row),
+
+      originalItemsSnapshot:
+        JSON.stringify(items),
+
+      items,
+
+      draft:
+        createServiceBuilderDraft("massage"),
+
+      editIndex: -1,
+      error: "",
+    });
+  };
+
+  const saveScheduleServiceBuilder = async (
+    items
+  ) => {
+    if (
+      !serviceBuilderModal ||
+      !ensureSystemWritable() ||
+      !canEditData
+    ) {
+      return;
+    }
+
+    const {
+      date,
+      rowIndex,
+      extraIndex,
+      originalRowSnapshot,
+      originalItemsSnapshot,
+    } = serviceBuilderModal;
+
+    if (date !== selectedScheduleDate) {
+      alert(
+        "تم تغيير تاريخ الجدول. يرجى إعادة فتح الخدمات."
+      );
+
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    const row =
+      getRowsForDate(date)[rowIndex];
+
+    if (
+      !row ||
+      JSON.stringify(row) !==
+        originalRowSnapshot
+    ) {
+      alert(
+        "تم تحديث بيانات الموعد. يرجى إعادة فتح الخدمات حتى لا يتم استبدال التعديلات الجديدة."
+      );
+
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    if (
+      isServiceBuilderInvoiceLocked(
+        row,
+        extraIndex
+      )
+    ) {
+      alert(
+        "لا يمكن تعديل الخدمات لأن الفاتورة النهائية صدرت."
+      );
+
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    if (
+      JSON.stringify(items) ===
+      originalItemsSnapshot
+    ) {
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    if (
+      !Array.isArray(items) ||
+      items.some(
+        (item) =>
+          !getServiceBuilderItemDetails(item)
+      )
+    ) {
+      alert(
+        "يرجى مراجعة الخدمات المختارة."
+      );
+
+      return;
+    }
+
+    const summary =
+      getServiceBuilderSummary(items);
+
+    if (extraIndex === null) {
+      await updateScheduleRow(
+        rowIndex,
+        "services",
+        summary.en,
+        items
+      );
+    } else {
+      await updateAdditionalClientField(
+        rowIndex,
+        extraIndex,
+        "service",
+        summary.en,
+        items
+      );
+    }
+
+    setServiceBuilderModal(null);
+  };
+
+  const openAdditionalDraftServiceBuilder = () => {
+    if (!additionalClientModal) {
+      return;
+    }
+
+    const isEditing =
+      Number.isInteger(
+        additionalClientModal.editIndex
+      );
+
+    if (
+      !ensureSystemWritable() ||
+      (
+        isEditing
+          ? !canEditData
+          : !canAddData
+      )
+    ) {
+      return;
+    }
+
+    const row =
+      getRowsForDate(selectedScheduleDate)[
+        additionalClientModal.rowIndex
+      ];
+
+    if (!row) {
+      return;
+    }
+
+    if (
+      isEditing &&
+      isServiceBuilderInvoiceLocked(
+        row,
+        additionalClientModal.editIndex
+      )
+    ) {
+      alert(
+        "لا يمكن تعديل الخدمات لأن الفاتورة النهائية صدرت."
+      );
+
+      return;
+    }
+
+    const items =
+      getSavedServiceBuilderItems(
+        additionalClientDraft,
+        "service"
+      );
+
+    setServiceBuilderModal({
+      target: "additionalDraft",
+      date: selectedScheduleDate,
+
+      originalAdditionalModalSnapshot:
+        JSON.stringify(additionalClientModal),
+
+      originalDraftSnapshot:
+        JSON.stringify(additionalClientDraft),
+
+      originalItemsSnapshot:
+        JSON.stringify(items),
+
+      items,
+
+      draft:
+        createServiceBuilderDraft("massage"),
+
+      editIndex: -1,
+      error: "",
+    });
+  };
+
+  const saveAdditionalDraftServiceBuilder = (
+    items
+  ) => {
+    if (
+      !serviceBuilderModal ||
+      !additionalClientModal ||
+      !ensureSystemWritable()
+    ) {
+      return;
+    }
+
+    const isEditing =
+      Number.isInteger(
+        additionalClientModal.editIndex
+      );
+
+    if (
+      isEditing
+        ? !canEditData
+        : !canAddData
+    ) {
+      return;
+    }
+
+    if (
+      serviceBuilderModal.date !==
+        selectedScheduleDate ||
+
+      serviceBuilderModal
+        .originalAdditionalModalSnapshot !==
+        JSON.stringify(additionalClientModal) ||
+
+      serviceBuilderModal
+        .originalDraftSnapshot !==
+        JSON.stringify(additionalClientDraft)
+    ) {
+      alert(
+        "تم تغيير بيانات العميلة أو تاريخ الموعد. يرجى إعادة فتح الخدمات."
+      );
+
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    const row =
+      getRowsForDate(selectedScheduleDate)[
+        additionalClientModal.rowIndex
+      ];
+
+    if (
+      !row ||
+      (
+        isEditing &&
+        isServiceBuilderInvoiceLocked(
+          row,
+          additionalClientModal.editIndex
+        )
+      )
+    ) {
+      alert(
+        "تعذر تعديل خدمات هذا الموعد."
+      );
+
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    if (
+      !Array.isArray(items) ||
+      items.some(
+        (item) =>
+          !getServiceBuilderItemDetails(item)
+      )
+    ) {
+      alert(
+        "يرجى مراجعة الخدمات المختارة."
+      );
+
+      return;
+    }
+
+    if (
+      JSON.stringify(items) ===
+      serviceBuilderModal.originalItemsSnapshot
+    ) {
+      setServiceBuilderModal(null);
+      return;
+    }
+
+    const summary =
+      getServiceBuilderSummary(items);
+
+    setAdditionalClientDraft(
+      (previousDraft) => ({
+        ...previousDraft,
+
+        service: summary.en,
+
+        serviceBuilderItems:
+          items.map(
+            (item) => ({ ...item })
+          ),
+      })
+    );
+
+    setServiceBuilderModal(null);
+  };
+
+  const parseLegacyServiceBuilderItems = (
+    serviceText
+  ) => {
+    const normalizeServiceText = (value) =>
+      String(value || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+
+    const cleanText =
+      normalizeServiceText(serviceText);
+
+    if (!cleanText) {
+      return [];
+    }
+
+    const knownServices = new Map();
+
+    const registerService = (
+      item,
+      aliases = []
+    ) => {
+      const details =
+        getServiceBuilderItemDetails(item);
+
+      if (!details) {
+        return;
+      }
+
+      [
+        details.en,
+        ...aliases,
+      ].forEach((name) => {
+        const key =
+          normalizeServiceText(name);
+
+        if (key) {
+          knownServices.set(key, {
+            ...item,
+            isFree: false,
+          });
+        }
+      });
+    };
+
+    // MASSAGE
+    serviceBuilderMassageTypes.forEach(
+      (type) => {
+        serviceBuilderMassageDurations.forEach(
+          (duration) => {
+            registerService(
+              {
+                category: "massage",
+                type: type.id,
+                duration,
+              },
+              [
+                `Massage ${type.en} ${duration} Mins`,
+                `${type.en} Massage ${duration} Mins`,
+                `Massage ${type.en} Massage ${duration} Mins`,
+              ]
+            );
+          }
+        );
+      }
+    );
+
+    // NAILS
+    serviceBuilderNailTypes.forEach(
+      (type) => {
+        const isTrimService = [
+          "trim_file",
+          "trim",
+          "file",
+        ].includes(type.id);
+
+        if (isTrimService) {
+          serviceBuilderNailAreas.forEach(
+            (area) => {
+              registerService({
+                category: "nails",
+                type: type.id,
+                area: area.id,
+                color: "none",
+              });
+            }
+          );
+
+          return;
+        }
+
+        serviceBuilderNailColors.forEach(
+          (color) => {
+            registerService({
+              category: "nails",
+              type: type.id,
+              color: color.id,
+              area: "both",
+            });
+          }
+        );
+      }
+    );
+
+    // OLD NAIL SERVICE NAMES
+    const legacyNailAliases = [
+      [
+        "none",
+        [
+          "Mani/Pedi",
+          "Manipedi",
+          "Mani Pedi",
+          "Mani & Pedi",
+          "Pedicure/Manicure",
+          "Classic Manipedi",
+        ],
+      ],
+      [
+        "both",
+        [
+          "Mani/Pedi With Color",
+          "Mani/Pedi With Color Hand & Feet",
+          "Mani/Pedi With Color Hand + Feet",
+          "Mani/Pedi With Color Hand and Feet",
+          "Classic Mani/Pedi With Color",
+        ],
+      ],
+      [
+        "hand",
+        [
+          "Mani/Pedi With Color Hand Only",
+          "Mani/Pedi With Hand Color",
+        ],
+      ],
+      [
+        "feet",
+        [
+          "Mani/Pedi With Color Feet Only",
+          "Mani/Pedi With Feet Color",
+        ],
+      ],
+    ];
+
+    legacyNailAliases.forEach(
+      ([color, aliases]) => {
+        registerService(
+          {
+            category: "nails",
+            type: "classic_mani_pedi",
+            color,
+            area: "both",
+          },
+          aliases
+        );
+      }
+    );
+
+    // KIDS SPA
+    serviceBuilderKidsTypes.forEach(
+      (type) => {
+        if (type.id === "kids_mani_pedi") {
+          registerService({
+            category: "kids",
+            type: type.id,
+          });
+
+          return;
+        }
+
+        serviceBuilderKidsDurations.forEach(
+          (duration) => {
+            registerService({
+              category: "kids",
+              type: type.id,
+              duration,
+            });
+          }
+        );
+      }
+    );
+
+    /*
+      نبحث عن الاسم الكامل أولًا.
+
+      هذا يمنع تقسيم باقات الأطفال أو
+      خيارات لون اليد والقدم عند وجود +.
+    */
+    const sortedNames = [
+      ...knownServices.keys(),
+    ].sort(
+      (first, second) =>
+        second.length - first.length
+    );
+
+    const parsedItems = [];
+
+    let remainingText = cleanText;
+
+    while (remainingText) {
+      const currentText = remainingText;
+
+      const matchedName =
+        sortedNames.find(
+          (name) =>
+            currentText === name ||
+            currentText.startsWith(
+              `${name} + `
+            )
+        );
+
+      if (!matchedName) {
+        // نص غير معروف: نحافظ عليه بالكامل.
+        return null;
+      }
+
+      parsedItems.push({
+        ...knownServices.get(matchedName),
+      });
+
+      remainingText =
+        remainingText
+          .slice(matchedName.length)
+          .trim()
+          .replace(/^\+\s*/, "")
+          .trim();
+    }
+
+    return parsedItems;
+  };
+
+  const getVerifiedServiceBuilderItems = (
+    appointment = {},
+    field = "services"
+  ) => {
+    const items =
+      appointment.serviceBuilderItems;
+
+    if (!Array.isArray(items)) {
+      return null;
+    }
+
+    const allItemsValid = items.every(
+      (item) =>
+        item &&
+        typeof item === "object" &&
+        Boolean(
+          getServiceBuilderItemDetails(item)
+        )
+    );
+
+    if (!allItemsValid) {
+      return null;
+    }
+
+    const savedText = String(
+      appointment[field] || ""
+    ).trim();
+
+    const generatedText =
+      getServiceBuilderSummary(items).en;
+
+    if (generatedText !== savedText) {
+      return null;
+    }
+
+    return items;
+  };
+
+  // تاريخ بدء الاحتساب التلقائي للخدمات.
+  // حتى 16 ديسمبر 2026 يكون الاحتساب يدويًا.
+  // من 17 ديسمبر 2026 يكون الاحتساب تلقائيًا.
+  const SERVICE_BUILDER_AUTO_FROM_DATE = "2026-12-17";
+
+  const isAutomaticServiceCountDate = (date) =>
+    Boolean(SERVICE_BUILDER_AUTO_FROM_DATE) &&
+    String(date || "") >=
+      SERVICE_BUILDER_AUTO_FROM_DATE;
+
+  const createEmptyServiceReportTotals = () => ({
+    Massage: 0,
+    "Mani & Pedi": 0,
+    "Kids Spa": 0,
+    "Moroccan Bath": 0,
+    Package: 0,
+    Other: 0,
+  });
+
+  const getPaidServicesReport = (
+    date,
+    rows = [],
+    manual = {}
+  ) => {
+    const totals =
+      createEmptyServiceReportTotals();
+
+    // حماية التقارير التاريخية.
+    if (!isAutomaticServiceCountDate(date)) {
+      totals.Massage =
+        parseAmount(manual.serviceMassage);
+
+      totals["Mani & Pedi"] =
+        parseAmount(manual.serviceManiPedi);
+
+      totals["Moroccan Bath"] =
+        parseAmount(manual.serviceMoroccanBath);
+
+      totals.Package =
+        parseAmount(manual.servicePackage);
+
+      return {
+        automatic: false,
+        totals,
+        unresolved: 0,
+        serviceRevenue: null,
+      };
+    }
+
+    let serviceRevenue = 0;
+    let unresolved = 0;
+
+    const countPaidAppointment = (
+      appointment,
+      field,
+      effectiveStatus
+    ) => {
+      const status = String(
+        effectiveStatus || ""
+      ).trim();
+
+      if (
+        nonRevenueStatuses.includes(status)
+      ) {
+        return;
+      }
+
+      const serviceAmount =
+        parseAmount(
+          appointment.serviceAmount
+        );
+
+      // استلام الهدية دون شراء خدمات إضافية.
+      if (
+        status === "Gift Done" &&
+        serviceAmount <= 0
+      ) {
+        return;
+      }
+
+      // الخدمة المجانية أو دفع التوصيل فقط.
+      if (serviceAmount <= 0) {
+        return;
+      }
+
+      const serviceText = String(
+        appointment[field] || ""
+      ).trim();
+
+      if (!serviceText) {
+        unresolved += 1;
+        return;
+      }
+
+      const verifiedItems =
+        getVerifiedServiceBuilderItems(
+          appointment,
+          field
+        );
+
+      const items =
+        verifiedItems !== null
+          ? verifiedItems
+          : parseLegacyServiceBuilderItems(
+              serviceText
+            );
+
+      if (
+        !Array.isArray(items) ||
+        items.length === 0
+      ) {
+        unresolved += 1;
+        return;
+      }
+
+      const order =
+        normalizeOrderLabelForStats(
+          appointment.order
+        );
+
+      const isFreeReward = [
+        "Free",
+        "2 Free",
+        "1 Free",
+      ].includes(order);
+
+      // الموعد المختلط يحتاج تحديد المجانية.
+      if (
+        isFreeReward &&
+        items.length > 1 &&
+        !items.some(
+          (item) => item.isFree === true
+        ) &&
+        status !== "Gift Giver"
+      ) {
+        unresolved += 1;
+        return;
+      }
+
+      /*
+        عند استلام الهدية مع شراء خدمات إضافية،
+        يجب تحديد خدمة الهدية بأنها غير مدفوعة
+        في هذا الموعد حتى لا يتم احتسابها مرتين.
+      */
+      if (
+        status === "Gift Done" &&
+        (
+          verifiedItems === null ||
+          !items.some(
+            (item) => item.isFree === true
+          )
+        )
+      ) {
+        unresolved += 1;
+        return;
+      }
+
+      const paidItems = items.filter(
+        (item) => item.isFree !== true
+      );
+
+      if (paidItems.length === 0) {
+        unresolved += 1;
+        return;
+      }
+
+      const paidDetails = paidItems.map(
+        getServiceBuilderItemDetails
+      );
+
+      const hasUnclassifiedService =
+        paidDetails.some(
+          (details) =>
+            !details ||
+            !Object.prototype.hasOwnProperty.call(
+              totals,
+              details.reportCategory
+            )
+        );
+
+      if (hasUnclassifiedService) {
+        unresolved += 1;
+        return;
+      }
+
+      paidDetails.forEach((details) => {
+        totals[details.reportCategory] += 1;
+      });
+
+      serviceRevenue += serviceAmount;
+    };
+
+    rows.forEach((row) => {
+      countPaidAppointment(
+        row,
+        "services",
+        row.status
+      );
+
+      getAdditionalClientsForRow(row)
+        .forEach((extraClient) => {
+          countPaidAppointment(
+            extraClient,
+            "service",
+            extraClient.status ||
+              row.status ||
+              ""
+          );
+        });
+    });
+
+    return {
+      automatic: true,
+      totals,
+      unresolved,
+      serviceRevenue,
+    };
+  };
 
   const timeSlots = Array.from({ length: 24 }, (_, index) => {
     const startMinutes = 13 * 60 + index * 30;
@@ -12534,6 +14696,7 @@ const stepScheduleOrder = (
     frame: false,
     order: "",
     services: "",
+    serviceBuilderItems: null,
     number: "",
     transportation: "",
     serviceAmount: "",
@@ -16846,6 +19009,11 @@ const getScheduleClientBadges = (
                   field === "frame"
                     ? false
                     : "";
+
+                if (field === "services") {
+                  updatedRow.serviceBuilderItems =
+                    null;
+                }
               }
             );
 
@@ -16973,6 +19141,8 @@ const getScheduleClientBadges = (
     };
 
     const handleScheduleTableKey = (event) => {
+      if (serviceBuilderModal) return;
+
       const isDeleteShortcut = event.key === "Delete" || event.key === "Backspace";
 
       if (!isDeleteShortcut) return;
@@ -17017,7 +19187,13 @@ const getScheduleClientBadges = (
       window.removeEventListener("mousemove", handleScheduleSelectionAutoScroll);
       window.removeEventListener("keydown", handleScheduleTableKey);
     };
-  }, [scheduleSelection, selectedScheduleDate, scheduleData, scheduleSettings]);
+  }, [
+    scheduleSelection,
+    selectedScheduleDate,
+    scheduleData,
+    scheduleSettings,
+    serviceBuilderModal,
+  ]);
 
   const saveScheduleLocationForAppointment =
     async ({
@@ -18119,6 +20295,13 @@ const getScheduleClientBadges = (
     order: client.order ?? "",
     service: client.service ?? "",
 
+    serviceBuilderItems:
+      Array.isArray(client.serviceBuilderItems)
+        ? client.serviceBuilderItems.map(
+            (item) => ({ ...item })
+          )
+        : null,
+
     transportation: client.transportation ?? "",
     serviceAmount: client.serviceAmount ?? "",
     paymentMethod: client.paymentMethod ?? "",
@@ -19115,7 +21298,8 @@ const getScheduleClientBadges = (
     rowIndex,
     extraClientIndex,
     field,
-    value
+    value,
+    serviceItems = null
   ) => {
     if (!ensureSystemWritable() || !canEditData) return;
 
@@ -19155,7 +21339,11 @@ const getScheduleClientBadges = (
       String(
         currentFieldValue ?? ""
       ) ===
-      String(value ?? "")
+      String(value ?? "") &&
+      !(
+        field === "service" &&
+        Array.isArray(serviceItems)
+      )
     ) {
       return;
     }
@@ -19237,6 +21425,17 @@ const getScheduleClientBadges = (
 
           updatedExtraClient = {
             ...client,
+
+            ...(field === "service"
+              ? {
+                  serviceBuilderItems:
+                    Array.isArray(serviceItems)
+                      ? serviceItems.map(
+                          (item) => ({ ...item })
+                        )
+                      : null,
+                }
+              : {}),
 
             ...(field === "order"
               ? {
@@ -20349,6 +22548,7 @@ const getScheduleClientBadges = (
         phone: "",
         order: "",
         service: "",
+        serviceBuilderItems: null,
         therapist: "",
         serviceAmount: "",
         sendTo: "",
@@ -20448,6 +22648,15 @@ const getScheduleClientBadges = (
 
         service:
           editClient.service || "",
+
+        serviceBuilderItems:
+          Array.isArray(
+            editClient.serviceBuilderItems
+          )
+            ? editClient.serviceBuilderItems.map(
+                (item) => ({ ...item })
+              )
+            : null,
 
         therapist:
           editClient.therapist || "",
@@ -21284,6 +23493,21 @@ const getScheduleClientBadges = (
         gift.service ||
         currentRow.services ||
         "",
+
+      serviceBuilderItems:
+        String(
+          gift.service ||
+          currentRow.services ||
+          ""
+        ).trim() ===
+        String(
+          currentRow.services || ""
+        ).trim()
+          ? (
+              currentRow.serviceBuilderItems ??
+              null
+            )
+          : null,
     };
 
     setScheduleData((prev) => {
@@ -22117,6 +24341,15 @@ const getScheduleClientBadges = (
         additionalClientDraft.service || ""
       ).trim(),
 
+      serviceBuilderItems:
+        Array.isArray(
+          additionalClientDraft.serviceBuilderItems
+        )
+          ? additionalClientDraft.serviceBuilderItems.map(
+              (item) => ({ ...item })
+            )
+          : null,
+
       therapist: String(
         additionalClientDraft.therapist || ""
       ).trim(),
@@ -22307,6 +24540,13 @@ const getScheduleClientBadges = (
           currentExtraClient.service || ""
         ).trim() !==
           cleanExtraClient.service ||
+
+        JSON.stringify(
+          currentExtraClient.serviceBuilderItems ?? null
+        ) !==
+          JSON.stringify(
+            cleanExtraClient.serviceBuilderItems ?? null
+          ) ||
 
         parseAmount(
           currentExtraClient.serviceAmount
@@ -23466,7 +25706,12 @@ const handleScheduleRowAction = (rowIndex, action) => {
     return;
   }
 };
-  const updateScheduleRow = async (rowIndex, field, value) => {
+  const updateScheduleRow = async (
+    rowIndex,
+    field,
+    value,
+    serviceItems = null
+  ) => {
     if (!ensureSystemWritable() || !canEditData) return;
     scheduleLastEditRef.current = Date.now();
 
@@ -23513,8 +25758,30 @@ const handleScheduleRowAction = (rowIndex, action) => {
           ) || null
         : null;
 
+    if (
+      field === "services" &&
+      originalRow.invoiceLinks?.primary
+    ) {
+      alert(
+        "لا يمكن تعديل الخدمات لأن الفاتورة النهائية صدرت."
+      );
+
+      return;
+    }
+
     const updatedRowSnapshot = {
       ...originalRow,
+
+      ...(field === "services"
+        ? {
+            serviceBuilderItems:
+              Array.isArray(serviceItems)
+                ? serviceItems.map(
+                    (item) => ({ ...item })
+                  )
+                : null,
+          }
+        : {}),
 
       ...(field === "order"
         ? {
@@ -24533,12 +26800,15 @@ const normalizeOrderLabelForStats = (orderValue) =>
       addRowPaymentToReport(extraClient);
     });
 
-    const servicesTotals = {
-      Massage: parseAmount(manual.serviceMassage),
-      "Mani & Pedi": parseAmount(manual.serviceManiPedi),
-      "Moroccan Bath": parseAmount(manual.serviceMoroccanBath),
-      Package: parseAmount(manual.servicePackage),
-    };
+    const serviceReport =
+      getPaidServicesReport(
+        selectedScheduleDate,
+        rows,
+        manual
+      );
+
+    const servicesTotals =
+      serviceReport.totals;
 
     const totalServices = Object.values(
       servicesTotals
@@ -24613,6 +26883,16 @@ const normalizeOrderLabelForStats = (orderValue) =>
       totalTransportation,
       paymentTotals,
       servicesTotals,
+
+      automaticServiceCount:
+        serviceReport.automatic,
+
+      unresolvedServiceCount:
+        serviceReport.unresolved,
+
+      serviceRevenue:
+        serviceReport.serviceRevenue,
+
       totalServices,
       newClients,
       loyalClients,
@@ -25806,7 +28086,11 @@ const normalizeOrderLabelForStats = (orderValue) =>
         )
     );
 
-    const activeHouseholdClients = activeRows.flatMap((row) =>
+    const activeHouseholdClients = (
+      isAutomaticServiceCountDate(date)
+        ? rows
+        : activeRows
+    ).flatMap((row) =>
       getAdditionalClientsForRow(row).filter((extraClient) => {
         const extraStatus =
           extraClient.status || row.status || "";
@@ -26011,12 +28295,15 @@ const normalizeOrderLabelForStats = (orderValue) =>
       parseAmount(manual.purchase) +
       totalTherapistCommission;
 
-    const servicesTotals = {
-      Massage: parseAmount(manual.serviceMassage),
-      "Mani & Pedi": parseAmount(manual.serviceManiPedi),
-      "Moroccan Bath": parseAmount(manual.serviceMoroccanBath),
-      Package: parseAmount(manual.servicePackage),
-    };
+    const serviceReport =
+      getPaidServicesReport(
+        date,
+        rows,
+        manual
+      );
+
+    const servicesTotals =
+      serviceReport.totals;
 
     const totalServices = Object.values(servicesTotals).reduce((sum, value) => sum + value, 0);
     const clientsTurnedAway = parseAmount(manual.clientsTurnedAway);
@@ -26040,6 +28327,21 @@ const normalizeOrderLabelForStats = (orderValue) =>
         income * 15 / 115,
       servicesTotals,
       totalServices,
+
+      automaticServiceCount:
+        serviceReport.automatic,
+
+      unresolvedServiceCount:
+        serviceReport.unresolved,
+
+      serviceAverageRevenue:
+        income,
+
+      averageServicePrice:
+        totalServices > 0
+          ? income / totalServices
+          : 0,
+
       newClients: getClientCountItemsFromRows(activeRows).filter((item) => isNewClientOrder(item.order)).length,
       loyalClients: getClientCountItemsFromRows(activeRows).filter((item) => isLoyalClientOrder(item.order)).length,
       giftsAdded: rows.filter((row) => row.status === "Gift Giver").length,
@@ -26115,13 +28417,50 @@ const normalizeOrderLabelForStats = (orderValue) =>
     };
     const servicesTotals = {
       Massage: sum((day) => day.servicesTotals.Massage),
-      "Mani & Pedi": sum((day) => day.servicesTotals["Mani & Pedi"]),
-      "Moroccan Bath": sum((day) => day.servicesTotals["Moroccan Bath"]),
-      Package: sum((day) => day.servicesTotals.Package),
+
+      "Mani & Pedi": sum(
+        (day) => day.servicesTotals["Mani & Pedi"]
+      ),
+
+      "Kids Spa": sum(
+        (day) => day.servicesTotals["Kids Spa"] || 0
+      ),
+
+      "Moroccan Bath": sum(
+        (day) => day.servicesTotals["Moroccan Bath"]
+      ),
+
+      Package: sum(
+        (day) => day.servicesTotals.Package
+      ),
+
+      Other: sum(
+        (day) => day.servicesTotals.Other || 0
+      ),
     };
-    const totalIncome = sum((day) => day.income);
-    const totalServices = Object.values(servicesTotals).reduce((total, value) => total + value, 0);
-    const averageServicePrice = totalServices ? totalIncome / totalServices : 0;
+
+    const totalIncome =
+      sum((day) => day.income);
+
+    const totalServices = Object.values(
+      servicesTotals
+    ).reduce(
+      (total, value) => total + value,
+      0
+    );
+
+    const serviceAverageRevenue = sum(
+      (day) => day.serviceAverageRevenue
+    );
+
+    const unresolvedServiceCount = sum(
+      (day) => day.unresolvedServiceCount || 0
+    );
+
+    const averageServicePrice =
+      totalServices > 0
+        ? serviceAverageRevenue / totalServices
+        : 0;
     const monthlyTarget = parseAmount(monthlySettings.monthlyTarget);
     const targetByService = averageServicePrice ? monthlyTarget / averageServicePrice : 0;
     const remainingServicesToTarget = Math.max(0, targetByService - totalServices);
@@ -26407,6 +28746,8 @@ const normalizeOrderLabelForStats = (orderValue) =>
       monthlyTarget,
       targetByService,
       averageServicePrice,
+      serviceAverageRevenue,
+      unresolvedServiceCount,
       remainingServicesToTarget,
     };
   };
@@ -26774,6 +29115,18 @@ const normalizeOrderLabelForStats = (orderValue) =>
             stats.averageServicePrice
           ),
 
+        serviceAverageCount:
+          monthKey >= "2026-06" &&
+          (
+            manual.avgServicePrice === undefined ||
+            manual.avgServicePrice === ""
+          )
+            ? stats.totalServices
+            : null,
+
+        serviceAverageIncome:
+          stats.serviceAverageRevenue,
+
         newClients:
           valueOrAuto(
             "newClients",
@@ -26991,10 +29344,13 @@ const normalizeOrderLabelForStats = (orderValue) =>
           ),
 
         avgServicePrice:
-          totalServices > 0
-            ? income /
-              totalServices
-            : 0,
+          stats.averageServicePrice,
+
+        serviceAverageCount:
+          stats.totalServices,
+
+        serviceAverageIncome:
+          stats.income,
 
         newClients:
           parseAmount(
@@ -27299,7 +29655,8 @@ const normalizeOrderLabelForStats = (orderValue) =>
     labelValueRow("Remaining Services", stats.remainingServicesToTarget, "AVG Service Price", stats.averageServicePrice),
     labelValueRow("Total Services", stats.totalServices, "Massage", stats.servicesTotals?.Massage, "TotalValue"),
     labelValueRow("Mani & Pedi", stats.servicesTotals?.["Mani & Pedi"], "Moroccan Bath", stats.servicesTotals?.["Moroccan Bath"]),
-    labelValueRow("Package", stats.servicesTotals?.Package, "", ""),
+    labelValueRow("Package", stats.servicesTotals?.Package, "Kids Spa", stats.servicesTotals?.["Kids Spa"]),
+    labelValueRow("Other", stats.servicesTotals?.Other, "", ""),
     blankRow(),
 
     sectionTitle("Commission / Transportation / Lost Revenue"),
@@ -27444,7 +29801,7 @@ const normalizeOrderLabelForStats = (orderValue) =>
     );
     const manual = getManualForDate(date);
     const dayAverageServicePrice =
-      dayStats.totalServices ? dayStats.income / dayStats.totalServices : 0;
+      dayStats.averageServicePrice;
     const dayLostRevenue = dayStats.clientsTurnedAway * stats.averageServicePrice;
     const dayPotentialRevenue = dayStats.income + dayLostRevenue;
 
@@ -27542,7 +29899,11 @@ const normalizeOrderLabelForStats = (orderValue) =>
           numberCell(dayStats.servicesTotals?.["Moroccan Bath"]),
           textCell("Package", "Label"),
           numberCell(dayStats.servicesTotals?.Package),
-          ...emptyCells(9),
+          textCell("Kids Spa", "Label"),
+          numberCell(dayStats.servicesTotals?.["Kids Spa"]),
+          textCell("Other", "Label"),
+          numberCell(dayStats.servicesTotals?.Other),
+          ...emptyCells(5),
         ],
         24
       ),
@@ -28314,12 +30675,43 @@ const getVisitLabel = (
   const createWhatsAppMessage = (client) => {
     const brownHeart = "\uD83E\uDD0E";
 
-    return [
-      "صباح الخير ..",
+    const { greeting } =
+      getRiyadhNowInfo();
+
+    const messageLines = [
+      `${greeting} ..`,
       `معاكي باردايس سبا ${brownHeart}`,
       `اتشرفنا بخدمتك عزيزتي ${client.name}`,
       `تم اضافة طبعة زيارة لكرت الولاء الخاص بك ${brownHeart}`,
-    ].join("\n");
+    ];
+
+    const visits =
+      Number(client.visits || 0);
+
+    if (
+      client.loyalty_type === "new" &&
+      Number.isSafeInteger(visits) &&
+      visits > 0
+    ) {
+      const cycleStage =
+        ((visits - 1) % 11) + 1;
+
+      if (cycleStage === 4) {
+        messageLines.push(
+          "",
+          "بإذن الله، في زيارتك القادمة تستحقين خصم 50% على خدمة واحدة من اختيارك (مساج أو بدكير ومنكير)."
+        );
+      }
+
+      if (cycleStage === 9) {
+        messageLines.push(
+          "",
+          "بإذن الله، في زيارتك القادمة تستحقين خدمة مجانية من اختيارك (مساج أو بدكير ومنكير)."
+        );
+      }
+    }
+
+    return messageLines.join("\n");
   };
 
   const copyCardImage = async (blob) => {
@@ -30768,14 +33160,77 @@ const appointmentServicesText = (() => {
     return formatEnglishDigits(translatedService);
   };
 
+  const getArabicAppointmentServices = (
+    serviceAppointment,
+    field
+  ) => {
+    const verifiedItems =
+      getVerifiedServiceBuilderItems(
+        serviceAppointment,
+        field
+      );
+
+    if (verifiedItems !== null) {
+      return verifiedItems.map((item) => {
+        const details =
+          getServiceBuilderItemDetails(item);
+
+        return formatEnglishDigits(
+          details.ar ||
+          translateService(details.en)
+        );
+      });
+    }
+
+    const serviceText = String(
+      serviceAppointment[field] || ""
+    ).trim();
+
+    if (!serviceText) {
+      return [];
+    }
+
+    const parsedItems =
+      parseLegacyServiceBuilderItems(
+        serviceText
+      );
+
+    if (
+      Array.isArray(parsedItems) &&
+      parsedItems.length > 0
+    ) {
+      return parsedItems.map((item) => {
+        const details =
+          getServiceBuilderItemDetails(item);
+
+        return formatEnglishDigits(
+          details.ar ||
+          translateService(details.en)
+        );
+      });
+    }
+
+    return [
+      translateService(serviceText),
+    ];
+  };
+
   const allServices = [
-    appointment.services,
-    ...(appointment.additionalClients || []).map(
-      (client) => client.service || client.services || ""
+    ...getArabicAppointmentServices(
+      appointment,
+      "services"
     ),
-  ]
-    .filter(Boolean)
-    .map(translateService);
+
+    ...(appointment.additionalClients || [])
+      .flatMap((client) =>
+        getArabicAppointmentServices(
+          client,
+          client.service
+            ? "service"
+            : "services"
+        )
+      ),
+  ].filter(Boolean);
 
   const counts = {};
 
@@ -48227,6 +50682,13 @@ if (screen === "menu") {
             );
           })()}
 
+          {renderServiceBuilderModal(
+            serviceBuilderModal?.target ===
+              "additionalDraft"
+              ? saveAdditionalDraftServiceBuilder
+              : saveScheduleServiceBuilder
+          )}
+
           {splitPaymentModal && (() => {
             const draft =
               normalizePaymentBreakdownDraft(
@@ -48882,11 +51344,31 @@ if (screen === "menu") {
                       style={{ ...inputStyle, width: "100%", margin: 0, boxSizing: "border-box" }}
                     />
                     <input
-                      list="serviceList"
-                      placeholder="نوع الخدمة"
-                      value={additionalClientDraft.service}
-                      onChange={(event) => updateAdditionalClientDraft("service", event.target.value)}
-                      style={{ ...inputStyle, width: "100%", margin: 0, boxSizing: "border-box" }}
+                      readOnly
+                      placeholder="Select Services — اختيار الخدمات"
+                      value={
+                        additionalClientDraft.service || ""
+                      }
+                      onClick={
+                        openAdditionalDraftServiceBuilder
+                      }
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" ||
+                          event.key === " "
+                        ) {
+                          event.preventDefault();
+
+                          openAdditionalDraftServiceBuilder();
+                        }
+                      }}
+                      style={{
+                        ...inputStyle,
+                        width: "100%",
+                        margin: 0,
+                        boxSizing: "border-box",
+                        cursor: "pointer",
+                      }}
                     />
                     <input
                       list="therapistList"
@@ -49529,14 +52011,55 @@ margin: "0 auto",
                       style={getScheduleCellStyle(index, "services")}
                       {...getScheduleCellHandlers(index, "services")}
                     >
-                      <input
-                        list="serviceList"
-                        value={row.services}
-                        onChange={(e) =>
-                          updateScheduleRow(index, "services", e.target.value)
-                        }
+                      <textarea
+                        value={row.services || ""}
+                        readOnly
+                        rows={Math.max(
+                          1,
+                          Math.ceil(
+                            String(row.services || "").length / 30
+                          )
+                        )}
                         {...getScheduleEditableProps(index, "services")}
-                        style={getScheduleInputStyle(index, "services")}
+                        onClick={() =>
+                          openScheduleServiceBuilder(index)
+                        }
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === "Enter" ||
+                            event.key === " "
+                          ) {
+                            event.preventDefault();
+                            event.stopPropagation();
+
+                            openScheduleServiceBuilder(index);
+                            return;
+                          }
+
+                          handleScheduleCellKeyDown(
+                            event,
+                            index,
+                            "services"
+                          );
+                        }}
+                        style={{
+                          ...getScheduleInputStyle(
+                            index,
+                            "services"
+                          ),
+                          display: "block",
+                          fieldSizing: "content",
+                          height: "auto",
+                          minHeight: "18px",
+                          lineHeight: "1.25",
+                          padding: "3px 2px",
+                          resize: "none",
+                          overflowWrap: "anywhere",
+                          whiteSpace: "pre-wrap",
+                          textAlign: "center",
+                          cursor: "pointer",
+                          fontFamily: "inherit",
+                        }}
                       />
                     </td>
 
@@ -50502,21 +53025,61 @@ margin: "0 auto",
                                     extraClients.length
                                   )}
                                 >
-                                  <input
-                                    list="serviceList"
+                                  <textarea
                                     value={extraClient.service || ""}
-                                    onChange={(event) =>
-                                      updateAdditionalClientField(
-                                        index,
-                                        extraIndex,
-                                        "service",
-                                        event.target.value
+                                    readOnly
+                                    rows={Math.max(
+                                      1,
+                                      Math.ceil(
+                                        String(
+                                          extraClient.service || ""
+                                        ).length / 30
+                                      )
+                                    )}
+                                    disabled={
+                                      isServiceBuilderInvoiceLocked(
+                                        row,
+                                        extraIndex
                                       )
                                     }
-                                    style={getScheduleInputStyle(
-                                      index,
-                                      field
-                                    )}
+                                    onClick={() =>
+                                      openScheduleServiceBuilder(
+                                        index,
+                                        extraIndex
+                                      )
+                                    }
+                                    onKeyDown={(event) => {
+                                      if (
+                                        event.key === "Enter" ||
+                                        event.key === " "
+                                      ) {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+
+                                        openScheduleServiceBuilder(
+                                          index,
+                                          extraIndex
+                                        );
+                                      }
+                                    }}
+                                    style={{
+                                      ...getScheduleInputStyle(
+                                        index,
+                                        field
+                                      ),
+                                      display: "block",
+                                      fieldSizing: "content",
+                                      height: "auto",
+                                      minHeight: "18px",
+                                      lineHeight: "1.25",
+                                      padding: "3px 2px",
+                                      resize: "none",
+                                      overflowWrap: "anywhere",
+                                      whiteSpace: "pre-wrap",
+                                      textAlign: "center",
+                                      cursor: "pointer",
+                                      fontFamily: "inherit",
+                                    }}
                                   />
                                 </td>
                               );
@@ -51086,6 +53649,16 @@ margin: "0 auto",
                     "serviceManiPedi",
                     "Mani & Pedi",
                   ],
+
+                  ...(appointmentStats.automaticServiceCount
+                    ? [
+                        [
+                          "serviceKidsSpa",
+                          "Kids Spa",
+                        ],
+                      ]
+                    : []),
+
                   [
                     "serviceMoroccanBath",
                     "Moroccan Bath",
@@ -51094,6 +53667,16 @@ margin: "0 auto",
                     "servicePackage",
                     "Package",
                   ],
+
+                  ...(appointmentStats.automaticServiceCount
+                    ? [
+                        [
+                          "serviceOther",
+                          "Other",
+                        ],
+                      ]
+                    : []),
+
                 ].map(([field, label]) => (
                   <div
                     key={field}
@@ -51103,22 +53686,70 @@ margin: "0 auto",
 
                     <input
                       value={
-                        appointmentStats.manual[
-                          field
-                        ]
+                        appointmentStats.automaticServiceCount
+                          ? (
+                              appointmentStats
+                                .servicesTotals[label] ?? 0
+                            )
+                          : (
+                              appointmentStats.manual[field] ?? ""
+                            )
                       }
-                      onChange={(e) =>
-                        updateManualForDate(
-                          field,
-                          e.target.value
-                        )
+
+                      readOnly={
+                        appointmentStats.automaticServiceCount
                       }
-                      style={
-                        scheduleSummaryInputStyle
-                      }
+
+                      onChange={(e) => {
+                        if (
+                          !appointmentStats.automaticServiceCount
+                        ) {
+                          updateManualForDate(
+                            field,
+                            e.target.value
+                          );
+                        }
+                      }}
+
+                      style={{
+                        ...scheduleSummaryInputStyle,
+
+                        ...(appointmentStats.automaticServiceCount
+                          ? {
+                              textAlign: "center",
+                              fontWeight: 700,
+                              cursor: "default",
+                            }
+                          : {}),
+                      }}
                     />
                   </div>
                 ))}
+
+                {appointmentStats.automaticServiceCount &&
+                  appointmentStats.unresolvedServiceCount > 0 && (
+                    <div
+                      style={{
+                        background: "#fff3df",
+                        color: "#91601f",
+                        border: "1px solid #e6c996",
+                        borderRadius: 8,
+                        padding: "10px",
+                        margin: "10px 0",
+                        fontSize: 12,
+                        lineHeight: 1.6,
+                        textAlign: "center",
+                      }}
+                    >
+                      {appointmentStats.unresolvedServiceCount}
+                      {" "}Appointment(s) Need Review
+
+                      <div dir="rtl">
+                        توجد مواعيد تحتاج مراجعة
+                        تصنيف الخدمات المدفوعة والمجانية.
+                      </div>
+                    </div>
+                  )}
 
                 <div style={scheduleSummaryTotalRowStyle}>
                   <strong>Total Services</strong>
@@ -61789,10 +64420,44 @@ if (screen === "finance") {
                         .Package,
                     ],
                     [
+                      "Kids Spa",
+                      financeStats
+                        .servicesTotals["Kids Spa"],
+                    ],
+                    [
+                      "Other",
+                      financeStats
+                        .servicesTotals.Other,
+                    ],
+                    [
                       "Total Services",
                       financeStats.totalServices,
                     ],
                   ])}
+
+                  {financeStats.unresolvedServiceCount > 0 && (
+                    <div
+                      style={{
+                        background: "#fff3df",
+                        color: "#91601f",
+                        border: "1px solid #e6c996",
+                        borderRadius: 8,
+                        padding: 10,
+                        marginTop: 10,
+                        fontSize: 12,
+                        textAlign: "center",
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      {financeStats.unresolvedServiceCount}
+                      {" "}Appointment(s) Need Review
+
+                      <div dir="rtl">
+                        أعداد الخدمات ومتوسط السعر
+                        غير مكتملة حتى مراجعة هذه المواعيد.
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -63824,18 +66489,58 @@ if (screen === "printFrame") {
           ) > 0
       );
 
+    const canUseWeightedServiceAverage =
+      reportRows.every(
+        (row) =>
+          Number.isFinite(
+            row.serviceAverageCount
+          ) &&
+          Number.isFinite(
+            row.serviceAverageIncome
+          )
+      );
+
+    const periodServiceCount =
+      reportRows.reduce(
+        (total, row) =>
+          total +
+          parseAmount(
+            row.serviceAverageCount
+          ),
+        0
+      );
+
+    const periodServiceIncome =
+      reportRows.reduce(
+        (total, row) =>
+          total +
+          parseAmount(
+            row.serviceAverageIncome
+          ),
+        0
+      );
+
     reportTotals.avgServicePrice =
-      averageServiceRows.length
-        ? averageServiceRows.reduce(
-            (total, row) =>
-              total +
-              parseAmount(
-                row.avgServicePrice
-              ),
-            0
-          ) /
-          averageServiceRows.length
-        : 0;
+      canUseWeightedServiceAverage
+        ? (
+            periodServiceCount > 0
+              ? periodServiceIncome /
+                periodServiceCount
+              : 0
+          )
+        : (
+            averageServiceRows.length
+              ? averageServiceRows.reduce(
+                  (total, row) =>
+                    total +
+                    parseAmount(
+                      row.avgServicePrice
+                    ),
+                  0
+                ) /
+                averageServiceRows.length
+              : 0
+          );
 
     const summaryCards = [
       {
@@ -64894,6 +67599,21 @@ if (screen === "printFrame") {
                             reportTotals[field] ||
                               0
                           )}
+
+                          {field === "avgServicePrice" &&
+                            !canUseWeightedServiceAverage && (
+                              <div
+                                title="Historical manual averages"
+                                style={{
+                                  fontSize: 9,
+                                  fontWeight: 500,
+                                  color: "#91601f",
+                                  marginTop: 3,
+                                }}
+                              >
+                                Historical AVG
+                              </div>
+                            )}
                         </td>
                       )
                     )}
