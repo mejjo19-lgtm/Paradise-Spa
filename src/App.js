@@ -23,6 +23,19 @@ import card8 from "./cards/Card8.png";
 import card9 from "./cards/Card9.png";
 import card10 from "./cards/Card10.png";
 
+// 🖼️ NEW LOYALTY CARDS
+import newCard0 from "./cards/new/NewCard0.jpeg";
+import newCard1 from "./cards/new/NewCard1.jpeg";
+import newCard2 from "./cards/new/NewCard2.jpeg";
+import newCard3 from "./cards/new/NewCard3.jpeg";
+import newCard4 from "./cards/new/NewCard4.jpeg";
+import newCard50 from "./cards/new/NewCard50.jpeg";
+import newCard6 from "./cards/new/NewCard6.jpeg";
+import newCard7 from "./cards/new/NewCard7.jpeg";
+import newCard8 from "./cards/new/NewCard8.jpeg";
+import newCard9 from "./cards/new/NewCard9.jpeg";
+import newCardFree from "./cards/new/NewCardFree.jpeg";
+
 import welcomeWoman from "./welcome-boards/woman.jpeg";
 import welcomeMan from "./welcome-boards/man.jpeg";
 import welcomeBirthday from "./welcome-boards/birthday.jpeg";
@@ -1940,7 +1953,21 @@ const [welcomeBoardPrintWidth, setWelcomeBoardPrintWidth] = useState(() => {
 const [selectedWelcomeBoardId, setSelectedWelcomeBoardId] = useState("woman");
 const [savedWelcomeBoards, setSavedWelcomeBoards] = useState([]);
 
-  const [clients, setClients] = useState([]);
+  const [clients, setClientsState] = useState([]);
+
+  const clientsDataRevisionRef =
+    useRef(0);
+
+  const clientsFetchRequestRef =
+    useRef(0);
+
+  const setClients = (nextClients) => {
+    clientsDataRevisionRef.current += 1;
+
+    invalidateClientsCache();
+
+    setClientsState(nextClients);
+  };
   const [
     clientNoteBadgeIds,
     setClientNoteBadgeIds,
@@ -2207,15 +2234,21 @@ useEffect(() => {
     return;
   }
 
-  const cacheLoaded = loadClientsFromCache();
+  const cacheLoaded =
+    loadClientsFromCache();
 
-if (!cacheLoaded) {
-  fetchClients();
-} else {
-  setTimeout(() => {
+  let initialClientsFetchTimer = null;
+
+  let clientsChannelWasSubscribed = false;
+
+  if (!cacheLoaded) {
     fetchClients();
-  }, 3000);
-}
+  } else {
+    initialClientsFetchTimer =
+      setTimeout(() => {
+        fetchClients();
+      }, 3000);
+  }
 
   const clientsPolling = setInterval(() => {
     fetchClients();
@@ -2293,10 +2326,40 @@ if (!cacheLoaded) {
         }
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        if (clientsChannelWasSubscribed) {
+          fetchClients();
+        }
+
+        clientsChannelWasSubscribed = true;
+      }
+
+      if (
+        status === "CHANNEL_ERROR" ||
+        status === "TIMED_OUT"
+      ) {
+        invalidateClientsCache();
+
+        console.log(
+          "Clients realtime connection status:",
+          status
+        );
+      }
+    });
 
   return () => {
+    clientsFetchRequestRef.current += 1;
+    clientsDataRevisionRef.current += 1;
+
+    if (initialClientsFetchTimer) {
+      clearTimeout(
+        initialClientsFetchTimer
+      );
+    }
+
     clearInterval(clientsPolling);
+
     supabase.removeChannel(channel);
   };
 }, [authReady, isLoggedIn]);
@@ -2665,6 +2728,12 @@ const normalizeClientRecord = (client) => ({
   loyaltyCardName:
     client.loyalty_card_name || "",
 
+  // نوع نظام الولاء الخاص بالعميلة
+  loyalty_type:
+    client.loyalty_type === "new"
+      ? "new"
+      : "classic",
+
   phone: client.phone || "",
 
   /*
@@ -2693,8 +2762,21 @@ const normalizeClientRecord = (client) => ({
     client.last_contacted_by_auth_user_id || "",
 });
 
-const CLIENTS_CACHE_KEY = "paradise-clients-cache-v2";
+const CLIENTS_CACHE_KEY = "paradise-clients-cache-v4";
 const CLIENTS_CACHE_MAX_AGE = 30 * 60 * 1000;
+
+const invalidateClientsCache = () => {
+  try {
+    localStorage.removeItem(
+      CLIENTS_CACHE_KEY
+    );
+  } catch (error) {
+    console.log(
+      "Clients cache invalidation error:",
+      error
+    );
+  }
+};
 
 const loadClientsFromCache = () => {
   try {
@@ -2732,7 +2814,9 @@ const setClientsSafely = (nextClients, saveCache = true) => {
     ? nextClients.map(normalizeClientRecord)
     : [];
 
-  setClients(normalizedClients);
+  clientsDataRevisionRef.current += 1;
+
+  setClientsState(normalizedClients);
 
   if (saveCache) {
     saveClientsToCache(normalizedClients);
@@ -2750,7 +2834,7 @@ async function fetchClientsWithSupabaseClient() {
     const { data, error } = await supabase
       .from("clients")
       .select(
-        "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+        "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
       )
       .order("id", { ascending: false })
       .range(from, to);
@@ -2793,7 +2877,7 @@ async function fetchClientsWithRestApi() {
 
   while (hasMore) {
     const response = await fetch(
-      `${supabaseUrl}/rest/v1/clients?select=id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id&order=id.desc&limit=${pageSize}&offset=${offset}`,
+      `${supabaseUrl}/rest/v1/clients?select=id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id&order=id.desc&limit=${pageSize}&offset=${offset}`,
       {
         headers: {
           apikey: supabaseKey,
@@ -2826,26 +2910,100 @@ async function fetchClientsWithRestApi() {
   return allClients;
 }
 
-async function fetchClients() {
-  try {
-    const allClients = await fetchClientsWithSupabaseClient();
+async function fetchClients(
+  retryOnChange = true
+) {
+  const requestId =
+    ++clientsFetchRequestRef.current;
 
-    if (allClients.length > 0) {
-      setClientsSafely(allClients);
+  const startingRevision =
+    clientsDataRevisionRef.current;
+
+  const applyLoadedClients = (
+    loadedClients
+  ) => {
+    /*
+      تجاهل نتيجة الطلب إذا بدأ طلب
+      تحميل أحدث منه.
+    */
+
+    if (
+      requestId !==
+      clientsFetchRequestRef.current
+    ) {
       return;
     }
 
-    const restClients = await fetchClientsWithRestApi();
-    setClientsSafely(restClients);
+    /*
+      عدم استبدال تحديثات Realtime
+      أو التعديلات المحلية التي حدثت
+      أثناء تحميل قائمة العميلات.
+    */
+
+    if (
+      startingRevision !==
+      clientsDataRevisionRef.current
+    ) {
+      if (retryOnChange) {
+        void fetchClients(false);
+      }
+
+      return;
+    }
+
+    setClientsSafely(
+      loadedClients
+    );
+  };
+
+  try {
+    const allClients =
+      await fetchClientsWithSupabaseClient();
+
+    if (allClients.length > 0) {
+      applyLoadedClients(
+        allClients
+      );
+
+      return;
+    }
+
+    const restClients =
+      await fetchClientsWithRestApi();
+
+    applyLoadedClients(
+      restClients
+    );
   } catch (error) {
-    console.log("Clients fetch error, trying REST fallback:", error);
+    console.log(
+      "Clients fetch error, trying REST fallback:",
+      error
+    );
+
+    if (
+      requestId !==
+      clientsFetchRequestRef.current
+    ) {
+      return;
+    }
 
     try {
-      const restClients = await fetchClientsWithRestApi();
-      setClientsSafely(restClients);
+      const restClients =
+        await fetchClientsWithRestApi();
+
+      applyLoadedClients(
+        restClients
+      );
     } catch (restError) {
-      console.log("Clients REST fallback fetch error:", restError);
-      setClientsSafely([]);
+      console.log(
+        "Clients REST fallback fetch error:",
+        restError
+      );
+
+      /*
+        عند تعذر الاتصال نحافظ على
+        القائمة الحالية بدل تفريغها.
+      */
     }
   }
 }
@@ -3090,6 +3248,16 @@ function fetchSharedClientLists() {
   const [clientsSearch, setClientsSearch] = useState("");
   const [clientsSortMode, setClientsSortMode] = useState("default");
   const [loyaltyVisitsFilter, setLoyaltyVisitsFilter] = useState("");
+
+  const [
+    loyaltyTypeFilter,
+    setLoyaltyTypeFilter,
+  ] = useState("");
+
+  const [
+    loyaltyStageFilter,
+    setLoyaltyStageFilter,
+  ] = useState("");
   const [referralsSearch, setReferralsSearch] = useState("");
 
   const [
@@ -8206,7 +8374,7 @@ const deletePurchase = async (
     } = await supabase
       .from("clients")
       .select(
-        "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+        "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
       )
       .in(
         "id",
@@ -10529,7 +10697,7 @@ const deletePurchase = async (
     } = await supabase
       .from("clients")
       .select(
-        "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+        "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
       )
       .eq(
         "id",
@@ -10665,7 +10833,7 @@ const deletePurchase = async (
             clientIdToSave
           )
           .select(
-            "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+            "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
           )
           .single();
 
@@ -11088,54 +11256,396 @@ const deletePurchase = async (
       }
     };
 
- const addVisit = async (id) => {
-  if (!ensureSystemWritable() || !canEditData) return;
-  const client = clients.find((c) => c.id === id);
+// ==========================================
+// LOYALTY VISIT COUNTER
+// ==========================================
+
+const getNextLoyaltyVisits = (
+  visits,
+  direction,
+  loyaltyType = "classic"
+) => {
+  const currentVisits = Number(visits || 0);
+
+  if (
+    !Number.isSafeInteger(currentVisits) ||
+    currentVisits < 0 ||
+    ![1, -1].includes(direction)
+  ) {
+    return null;
+  }
+
+  if (
+    direction === -1 &&
+    currentVisits === 0
+  ) {
+    return 0;
+  }
+
+  let nextVisits =
+    currentVisits + direction;
+
+  /*
+    النظام الجديد يتجاوز المرحلة 10
+    داخل كل دورة، دون تغيير الترقيم
+    الداخلي أو رقم الكرت.
+  */
+  if (
+    loyaltyType === "new" &&
+    nextVisits > 0 &&
+    nextVisits % 11 === 10
+  ) {
+    nextVisits += direction;
+  }
+
+  return Number.isSafeInteger(nextVisits)
+    ? Math.max(0, nextVisits)
+    : null;
+};
+
+const updateManualLoyaltyVisit = async (
+  id,
+  direction
+) => {
+  if (
+    !ensureSystemWritable() ||
+    !canEditData
+  ) {
+    return;
+  }
+
+  const client = clients.find(
+    (c) =>
+      String(c.id) === String(id)
+  );
+
   if (!client) return;
 
-  const newVisits = (client.visits || 0) + 1;
+  const currentVisits =
+    Number(client.visits || 0);
 
-  const { data: updatedClient, error } = await supabase
+  const loyaltyType =
+    client.loyalty_type === "new"
+      ? "new"
+      : "classic";
+
+  const newVisits =
+    getNextLoyaltyVisits(
+      currentVisits,
+      direction,
+      loyaltyType
+    );
+
+  if (
+    newVisits === null ||
+    newVisits === currentVisits
+  ) {
+    return;
+  }
+
+  const activityTime =
+    new Date().toISOString();
+
+  /*
+    حماية من الكتابة فوق تعديل
+    تم حفظه من جهاز آخر.
+
+    يشترط أن يكون نوع الولاء والعداد
+    في قاعدة البيانات مطابقين للقيم
+    التي استخدمناها في الحساب.
+  */
+  const {
+    data: updatedClient,
+    error,
+  } = await supabase
     .from("clients")
-    .update({ visits: newVisits })
+    .update({
+      visits: newVisits,
+      last_activity_at: activityTime,
+    })
     .eq("id", id)
-    .select("id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
-    .single();
+    .eq("visits", currentVisits)
+    .eq("loyalty_type", loyaltyType)
+    .select("id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
+    .maybeSingle();
 
   if (error) {
-    console.log(error);
-  } else if (updatedClient) {
-    await updateClientLastActivity(id);
-    const nextClient = normalizeClientRecord(updatedClient);
-    setClients((prev) =>
-      prev.map((clientItem) => String(clientItem.id) === String(nextClient.id) ? nextClient : clientItem)
+    console.error(
+      "Loyalty visit update error:",
+      error
     );
+
+    alert(
+      "تعذر تحديث طبعات الولاء. تأكد من الاتصال وحاول مرة أخرى."
+    );
+
+    return;
+  }
+
+  if (!updatedClient) {
+    alert(
+      "تم تحديث بيانات الولاء من جهاز آخر. حدث الصفحة ثم حاول مرة أخرى."
+    );
+
+    return;
+  }
+
+  const nextClient =
+    normalizeClientRecord(
+      updatedClient
+    );
+
+  setClients((prev) =>
+    prev.map((clientItem) => {
+      if (
+        String(clientItem.id) !==
+        String(nextClient.id)
+      ) {
+        return clientItem;
+      }
+
+      /*
+        لا نستبدل تقدمًا مختلفًا وصل
+        بالفعل عن طريق Realtime.
+      */
+      if (
+        Number(clientItem.visits || 0) !==
+          currentVisits ||
+        clientItem.loyalty_type !==
+          loyaltyType
+      ) {
+        return clientItem;
+      }
+
+      return {
+        ...clientItem,
+        visits: nextClient.visits,
+        last_activity_at:
+          nextClient.last_activity_at,
+      };
+    })
+  );
+};
+
+// ==========================================
+// LOYALTY TYPE SWITCH PROTECTION
+// ==========================================
+
+const getLoyaltySwitchBlockReason = (
+  client,
+  targetLoyaltyType
+) => {
+  if (!client?.id) {
+    return "تعذر تحديد العميلة.";
+  }
+
+  if (
+    targetLoyaltyType !== "classic" &&
+    targetLoyaltyType !== "new"
+  ) {
+    return "نوع نظام الولاء غير صحيح.";
+  }
+
+  const currentLoyaltyType =
+    client.loyalty_type === "new"
+      ? "new"
+      : "classic";
+
+  if (
+    currentLoyaltyType ===
+    targetLoyaltyType
+  ) {
+    return "العميلة مسجلة بالفعل في نظام الولاء المحدد.";
+  }
+
+  const currentVisits =
+    Number(client.visits || 0);
+
+  if (
+    !Number.isSafeInteger(currentVisits) ||
+    currentVisits < 0
+  ) {
+    return "عداد الولاء غير صحيح. يجب مراجعته قبل التحويل.";
+  }
+
+  if (currentVisits === 0) {
+    return "";
+  }
+
+  const cycleStage =
+    ((currentVisits - 1) % 11) + 1;
+
+  if (cycleStage === 10) {
+    return "هذه المرحلة محمية في نظام الولاء الكلاسيكي. يجب استكمال الاستحقاق قبل التحويل.";
+  }
+
+  if (cycleStage === 5) {
+    return "العميلة في مرحلة المكافأة الأولى. يجب استكمال المكافأة قبل تغيير نظام الولاء.";
+  }
+
+  if (cycleStage === 11) {
+    return "العميلة في مرحلة المكافأة النهائية. يجب استكمال المكافأة قبل تغيير نظام الولاء.";
+  }
+
+  return "";
+};
+
+const switchClientLoyaltyType = async (
+  client,
+  targetLoyaltyType
+) => {
+  if (
+    !ensureSystemWritable() ||
+    !canEditData
+  ) {
+    return false;
+  }
+
+  const blockReason =
+    getLoyaltySwitchBlockReason(
+      client,
+      targetLoyaltyType
+    );
+
+  if (blockReason) {
+    alert(blockReason);
+    return false;
+  }
+
+  const currentLoyaltyType =
+    client.loyalty_type === "new"
+      ? "new"
+      : "classic";
+
+  const currentVisits =
+    Number(client.visits || 0);
+
+  const currentTypeName =
+    currentLoyaltyType === "new"
+      ? "الولاء الجديد"
+      : "الولاء الكلاسيكي";
+
+  const targetTypeName =
+    targetLoyaltyType === "new"
+      ? "الولاء الجديد"
+      : "الولاء الكلاسيكي";
+
+  const confirmed = window.confirm(
+    `هل تريدين تغيير نظام ولاء العميلة ${client.name || ""}؟\n\n` +
+    `النظام الحالي: ${currentTypeName}\n` +
+    `النظام المطلوب: ${targetTypeName}\n\n` +
+    `سيتم الاحتفاظ بعدد الطبعات ورقم دورة الكرت دون تصفير أو إضافة أي طبعات.`
+  );
+
+  if (!confirmed) {
+    return false;
+  }
+
+  try {
+    const { data, error } =
+      await supabase.rpc(
+        "paradise_switch_client_loyalty_type",
+        {
+          p_client_id: client.id,
+          p_expected_type:
+            currentLoyaltyType,
+          p_expected_visits:
+            currentVisits,
+          p_target_type:
+            targetLoyaltyType,
+        }
+      );
+
+    if (error) {
+      console.error(
+        "Loyalty type switch RPC error:",
+        error
+      );
+
+      alert(
+        "تعذر تغيير نظام الولاء. يرجى مراجعة الاتصال والمحاولة مرة أخرى."
+      );
+
+      return false;
+    }
+
+    if (
+      !data?.success ||
+      !data?.client?.id
+    ) {
+      alert(
+        data?.message ||
+          "لم يتم تغيير نظام الولاء."
+      );
+
+      return false;
+    }
+
+    const nextClient =
+      normalizeClientRecord(
+        data.client
+      );
+
+    setClients((previousClients) =>
+      previousClients.map(
+        (clientItem) => {
+          if (
+            String(clientItem.id) !==
+            String(nextClient.id)
+          ) {
+            return clientItem;
+          }
+
+          if (
+            clientItem.loyalty_type !==
+              currentLoyaltyType ||
+            Number(clientItem.visits || 0) !==
+              currentVisits
+          ) {
+            return clientItem;
+          }
+
+          return {
+            ...clientItem,
+            loyalty_type:
+              nextClient.loyalty_type,
+          };
+        }
+      )
+    );
+
+    alert(
+      `تم تغيير نظام الولاء إلى ${targetTypeName} بنجاح، مع الاحتفاظ بعدد الطبعات.`
+    );
+
+    return true;
+
+  } catch (error) {
+    console.error(
+      "Loyalty type switch error:",
+      error
+    );
+
+    alert(
+      "تعذر التحقق من نتيجة التحويل. حدث الصفحة وراجع نظام الولاء الحالي قبل إعادة المحاولة."
+    );
+
+    return false;
   }
 };
 
- const removeVisit = async (id) => {
-  if (!ensureSystemWritable() || !canEditData) return;
-  const client = clients.find((c) => c.id === id);
-  if (!client || client.visits <= 0) return;
+const addVisit = async (id) => {
+  await updateManualLoyaltyVisit(
+    id,
+    1
+  );
+};
 
-  const newVisits = client.visits - 1;
-
-  const { data: updatedClient, error } = await supabase
-    .from("clients")
-    .update({ visits: newVisits })
-    .eq("id", id)
-    .select("id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
-    .single();
-
-  if (error) {
-    console.log(error);
-  } else if (updatedClient) {
-    await updateClientLastActivity(id);
-    const nextClient = normalizeClientRecord(updatedClient);
-    setClients((prev) =>
-      prev.map((clientItem) => String(clientItem.id) === String(nextClient.id) ? nextClient : clientItem)
-    );
-  }
+const removeVisit = async (id) => {
+  await updateManualLoyaltyVisit(
+    id,
+    -1
+  );
 };
 const updateClientLastActivity = async (id) => {
   if (!id) return;
@@ -11172,7 +11682,7 @@ const updateClientLastActivity = async (id) => {
       .from("clients")
       .update({ frame: frameValue })
       .eq("id", id)
-      .select("id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
+      .select("id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
       .single();
 
     if (error) {
@@ -11243,7 +11753,7 @@ const updateClientLastActivity = async (id) => {
           nextExcludeValue,
       })
       .eq("id", id)
-      .select("id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
+      .select("id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id")
       .single();
 
     if (error) {
@@ -11318,7 +11828,7 @@ const updateClientLastActivity = async (id) => {
         c.name,
         c.phone,
         c.address || "",
-        getVisitLabel(c.visits),
+        getVisitLabel(c.visits, c.loyalty_type),
       ]),
     ];
 
@@ -11504,36 +12014,289 @@ const updateClientLastActivity = async (id) => {
     };
   }, [isLoggedIn]);
 
+  const getClientLoyaltyTypeById = (clientId) => {
+    if (!clientId) return "classic";
+
+    const linkedClient = clients.find(
+      (client) =>
+        String(client.id) === String(clientId)
+    );
+
+    return linkedClient?.loyalty_type === "new"
+      ? "new"
+      : "classic";
+  };
+
+  const getLinkedAppointmentLoyaltyType = (
+    previousAppointment,
+    linkedClient
+  ) => {
+    const sameClient = Boolean(
+      previousAppointment?.clientId &&
+      linkedClient?.id &&
+      String(previousAppointment.clientId) ===
+        String(linkedClient.id)
+    );
+
+    /*
+      إذا كان الموعد مرتبطًا بنفس العميلة،
+      نحافظ على نظام الولاء المسجل سابقًا.
+
+      المواعيد القديمة التي لا تحتوي على
+      نوع الولاء تتبع النظام الكلاسيكي.
+    */
+    if (sameClient) {
+      return previousAppointment.loyaltyType === "new"
+        ? "new"
+        : "classic";
+    }
+
+    return linkedClient?.loyalty_type === "new"
+      ? "new"
+      : "classic";
+  };
+
+  const getLinkedAppointmentOrder = (
+    previousAppointment,
+    linkedClient
+  ) => {
+    const appointmentLoyaltyType =
+      getLinkedAppointmentLoyaltyType(
+        previousAppointment,
+        linkedClient
+      );
+
+    const currentLoyaltyType =
+      linkedClient?.loyalty_type === "new"
+        ? "new"
+        : "classic";
+
+    /*
+      إذا تغير نظام ولاء العميلة بعد تسجيل
+      الموعد، نحافظ على رقم الخدمة القديم.
+    */
+    const sameLinkedClient = Boolean(
+      previousAppointment?.clientId &&
+      linkedClient?.id &&
+      String(previousAppointment.clientId) ===
+        String(linkedClient.id)
+    );
+
+    if (
+      sameLinkedClient ||
+      appointmentLoyaltyType !==
+        currentLoyaltyType
+    ) {
+      return String(
+        previousAppointment?.order ?? ""
+      );
+    }
+
+    return String(
+      getVisitLabel(
+        linkedClient?.visits || 0,
+        currentLoyaltyType
+      )
+    );
+  };
+
+  const canAppointmentUpdateLoyaltyCounter = (
+    client,
+    appointmentDate
+  ) => {
+    if (!client?.id) {
+      return false;
+    }
+
+    const cleanAppointmentDate =
+      String(
+        appointmentDate || ""
+      ).slice(0, 10);
+
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(
+        cleanAppointmentDate
+      )
+    ) {
+      return false;
+    }
+
+    const lastOrderDate =
+      getInvoiceDateInRiyadh({
+        issuedAt: client.last_order_at,
+      });
+
+    /*
+      إذا كانت لدى العميلة خدمة أحدث،
+      نسمح بتعديل بيانات الموعد القديم
+      دون تغيير عداد الولاء الحالي.
+    */
+
+    if (
+      lastOrderDate &&
+      cleanAppointmentDate < lastOrderDate
+    ) {
+      return false;
+    }
+
+    return true;
+  };
+
+  const DEFAULT_NEW_CLIENT_LOYALTY_TYPE =
+    "new";
+
+  const getAppointmentLoyaltyType = (
+    appointment
+  ) => {
+    if (
+      appointment?.loyaltyType === "new"
+    ) {
+      return "new";
+    }
+
+    return "classic";
+  };
+
+  const getDraftAppointmentLoyaltyType = (
+    appointment,
+    appointmentDate
+  ) => {
+    if (
+      appointment?.loyaltyType === "new" ||
+      appointment?.loyaltyType === "classic"
+    ) {
+      return appointment.loyaltyType;
+    }
+
+    if (
+      appointment?.clientId ||
+      String(
+        appointment?.order || ""
+      ).trim()
+    ) {
+      return "classic";
+    }
+
+    const cleanDate =
+      String(
+        appointmentDate || ""
+      ).slice(0, 10);
+
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate) ||
+      cleanDate < getCurrentLocalDate()
+    ) {
+      return "classic";
+    }
+
+    return DEFAULT_NEW_CLIENT_LOYALTY_TYPE;
+  };
+
   const orderOptions = ["", "1", "2", "3", "4", "Free", "5", "6", "7", "8", "9", "2 Free"];
-  const getOrderStepIndex = (orderValue) => {
-  const cleanOrder = String(orderValue || "").trim();
 
-  if (!cleanOrder) return -1;
+  const newLoyaltyOrderOptions = [
+    "",
+    "1",
+    "2",
+    "3",
+    "4",
+    "50%",
+    "5",
+    "6",
+    "7",
+    "8",
+    "1 Free",
+  ];
 
-  const match = cleanOrder.match(/^\(C(\d+)\)\s*(.+)$/);
-  const cardCycle = match ? Number(match[1]) : 1;
-  const label = match ? match[2].trim() : cleanOrder;
-  const labelIndex = orderOptions.indexOf(label);
+  const getLoyaltyOrderOptions = (
+    loyaltyType = "classic"
+  ) => {
+    return loyaltyType === "new"
+      ? newLoyaltyOrderOptions
+      : orderOptions;
+  };
 
-  if (labelIndex <= 0) return -1;
+  const getOrderStepIndex = (
+    orderValue,
+    loyaltyType = "classic"
+  ) => {
+    const cleanOrder =
+      String(orderValue || "").trim();
 
-  return (cardCycle - 1) * 11 + (labelIndex - 1);
-};
+    if (!cleanOrder) return -1;
 
-const getOrderFromStepIndex = (stepIndex) => {
+    const match = cleanOrder.match(/^\(C(\d+)\)\s*(.+)$/);
+    const cardCycle = match ? Number(match[1]) : 1;
+    const label = match ? match[2].trim() : cleanOrder;
+
+    if (
+      loyaltyType === "new" &&
+      (!Number.isSafeInteger(cardCycle) || cardCycle < 1)
+    ) {
+      return -1;
+    }
+
+    const options =
+      getLoyaltyOrderOptions(loyaltyType);
+
+    const cycleLength =
+      options.length - 1;
+
+    const labelIndex =
+      options.indexOf(label);
+
+    if (labelIndex <= 0) return -1;
+
+    return (
+      (cardCycle - 1) * cycleLength +
+      (labelIndex - 1)
+    );
+  };
+
+const getOrderFromStepIndex = (
+  stepIndex,
+  loyaltyType = "classic"
+) => {
   if (!Number.isInteger(stepIndex) || stepIndex < 0) return "";
 
-  const cardCycle = Math.floor(stepIndex / 11) + 1;
-  const labelIndex = (stepIndex % 11) + 1;
-  const label = orderOptions[labelIndex] || "";
+  const options =
+    getLoyaltyOrderOptions(loyaltyType);
+
+  const cycleLength =
+    options.length - 1;
+
+  const cardCycle =
+    Math.floor(stepIndex / cycleLength) + 1;
+
+  const labelIndex =
+    (stepIndex % cycleLength) + 1;
+
+  const label =
+    options[labelIndex] || "";
 
   return cardCycle > 1 ? `(C${cardCycle}) ${label}` : label;
 };
 
-const stepScheduleOrder = (rowIndex, currentOrder, direction) => {
-  const currentIndex = getOrderStepIndex(currentOrder);
-  const nextIndex = Math.max(0, currentIndex + direction);
-  const nextOrder = getOrderFromStepIndex(nextIndex);
+const stepScheduleOrder = (
+  rowIndex,
+  currentOrder,
+  direction,
+  loyaltyType = "classic"
+) => {
+  const currentIndex =
+    getOrderStepIndex(
+      currentOrder,
+      loyaltyType
+    );
+
+  const nextIndex =
+    Math.max(0, currentIndex + direction);
+
+  const nextOrder =
+    getOrderFromStepIndex(
+      nextIndex,
+      loyaltyType
+    );
 
   updateScheduleRow(rowIndex, "order", nextOrder);
 };
@@ -11590,6 +12353,7 @@ const stepScheduleOrder = (rowIndex, currentOrder, direction) => {
 
     // رقم سجل العميلة الحقيقي لمنع الخلط عند تكرار رقم الجوال
     clientId: "",
+    loyaltyType: "",
 
     client: "",
     frame: false,
@@ -13829,7 +14593,7 @@ const loadIncomeExpenseReportDataRange =
         } = await supabase
           .from("clients")
           .select(
-            "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+            "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
           )
           .eq(
             "id",
@@ -14925,7 +15689,10 @@ const getScheduleClientBadges = (
       ),
   };
 };
-  const orderToVisits = (order) => {
+  const orderToVisits = (
+    order,
+    loyaltyType = "classic"
+  ) => {
   const cleanOrder = String(order || "").trim();
   const match = cleanOrder.match(/^\(C(\d+)\)\s*(.+)$/);
 
@@ -14933,6 +15700,51 @@ const getScheduleClientBadges = (
   const label = match ? match[2].trim() : cleanOrder;
 
   if (!Number.isFinite(cardCycle) || cardCycle < 1) return null;
+
+  /*
+    النظام الجديد يستخدم نفس الترقيم
+    الداخلي للنظام الكلاسيكي.
+
+    يتم تجاوز المرحلة 10 فقط، مع
+    المحافظة على رقم دورة الكرت.
+  */
+  if (loyaltyType === "new") {
+    if (!Number.isSafeInteger(cardCycle)) {
+      return null;
+    }
+
+    const newOrderValues = {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "50%": 5,
+      "5": 6,
+      "6": 7,
+      "7": 8,
+      "8": 9,
+      "1 Free": 11,
+    };
+
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        newOrderValues,
+        label
+      )
+    ) {
+      return null;
+    }
+
+    const newVisits =
+      (cardCycle - 1) * 11 +
+      newOrderValues[label];
+
+    return Number.isSafeInteger(newVisits)
+      ? newVisits
+      : null;
+  }
+
+  // النظام الكلاسيكي — بدون تغيير
 
   let cycleValue = null;
 
@@ -16462,12 +17274,16 @@ const getScheduleClientBadges = (
                           matchedClient.frame
                         ),
 
+                      loyaltyType:
+                        getLinkedAppointmentLoyaltyType(
+                          row,
+                          matchedClient
+                        ),
+
                       order:
-                        String(
-                          getVisitLabel(
-                            matchedClient.visits ||
-                              0
-                          )
+                        getLinkedAppointmentOrder(
+                          row,
+                          matchedClient
                         ),
                     }
                   : {
@@ -16482,6 +17298,7 @@ const getScheduleClientBadges = (
                         المستوردة من بروفايل قديم.
                       */
                       clientId: "",
+                      loyaltyType: "",
                       sendTo: "",
                       district: "",
                       frame: false,
@@ -17107,6 +17924,11 @@ const getScheduleClientBadges = (
 
     // رقم سجل العميلة الحقيقي لمنع الخلط عند تكرار رقم الجوال
     clientId: client.clientId ?? "",
+    loyaltyType:
+      client.loyaltyType === "new" ||
+      client.loyaltyType === "classic"
+        ? client.loyaltyType
+        : "",
 
     clientBy: client.clientBy ?? "",
     serviceTime: client.serviceTime ?? "",
@@ -18241,6 +19063,16 @@ const getScheduleClientBadges = (
           updatedExtraClient = {
             ...client,
 
+            ...(field === "order"
+              ? {
+                  loyaltyType:
+                    getDraftAppointmentLoyaltyType(
+                      client,
+                      selectedScheduleDate
+                    ),
+                }
+              : {}),
+
             ...(field === "driverId"
               ? {
                   driverId: String(
@@ -18265,7 +19097,14 @@ const getScheduleClientBadges = (
             ...(identityChanged
               ? {
                   clientId: "",
+                  loyaltyType: "",
                   sendTo: "",
+
+                  ...(client.clientId
+                    ? {
+                        order: "",
+                      }
+                    : {}),
                 }
               : {}),
           };
@@ -18302,8 +19141,24 @@ const getScheduleClientBadges = (
             )
         ) || null;
 
+      const appointmentLoyaltyType =
+        getAppointmentLoyaltyType(
+          updatedExtraClient
+        );
+
+      const currentClientLoyaltyType =
+        matchedClient?.loyalty_type === "new"
+          ? "new"
+          : "classic";
+
       const visitsValue =
-        orderToVisits(value);
+        appointmentLoyaltyType ===
+        currentClientLoyaltyType
+          ? orderToVisits(
+              value,
+              appointmentLoyaltyType
+            )
+          : null;
 
       const excludedOrderStatuses = [
         "Cancel",
@@ -18334,7 +19189,11 @@ const getScheduleClientBadges = (
       if (
         matchedClient &&
         visitsValue !== null &&
-        orderCanUpdateProfile
+        orderCanUpdateProfile &&
+        canAppointmentUpdateLoyaltyCounter(
+          matchedClient,
+          selectedScheduleDate
+        )
       ) {
         const activityTime =
           new Date().toISOString();
@@ -18409,10 +19268,20 @@ const getScheduleClientBadges = (
             "id",
             matchedClient.id
           )
-          .select(
-            "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+          .eq(
+            "visits",
+            Number(
+              matchedClient.visits || 0
+            )
           )
-          .single();
+          .eq(
+            "loyalty_type",
+            currentClientLoyaltyType
+          )
+          .select(
+            "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+          )
+          .maybeSingle();
 
         if (error) {
           console.log(
@@ -18421,7 +19290,15 @@ const getScheduleClientBadges = (
           );
 
           alert(
-            "تم تعديل العدد في الموعد، لكن لم يتم تحديث كرت الولاء أو تاريخ آخر طلب. تأكد من الاتصال وجرب مرة ثانية."
+            "تم تعديل العدد في الموعد، لكن لم يتم تحديث كرت الولاء أو تاريخ آخر طلب. يرجى مراجعة البروفايل."
+          );
+
+          return;
+        }
+
+        if (!updatedClient) {
+          alert(
+            "لم يتم تحديث كرت الولاء لأن بيانات عميلة نفس المنزل تغيرت أو لم تعد متاحة. حدث الصفحة وراجع البروفايل."
           );
 
           return;
@@ -18436,11 +19313,38 @@ const getScheduleClientBadges = (
           setClients(
             (previousClients) =>
               previousClients.map(
-                (client) =>
-                  String(client.id) ===
-                  String(nextClient.id)
-                    ? nextClient
-                    : client
+                (client) => {
+                  if (
+                    String(client.id) !==
+                    String(nextClient.id)
+                  ) {
+                    return client;
+                  }
+
+                  if (
+                    Number(client.visits || 0) !==
+                      Number(
+                        matchedClient.visits || 0
+                      ) ||
+                    client.loyalty_type !==
+                      currentClientLoyaltyType ||
+                    client.last_activity_at !==
+                      matchedClient.last_activity_at ||
+                    client.last_order_at !==
+                      matchedClient.last_order_at
+                  ) {
+                    return client;
+                  }
+
+                  return {
+                    ...client,
+                    visits: nextClient.visits,
+                    last_activity_at:
+                      nextClient.last_activity_at,
+                    last_order_at:
+                      nextClient.last_order_at,
+                  };
+                }
               )
           );
         }
@@ -18487,7 +19391,8 @@ const getScheduleClientBadges = (
       ) {
         await subtractOneVisitForClientId(
           updatedExtraClient.clientId ||
-            ""
+            "",
+          updatedExtraClient
         );
       }
     }
@@ -18701,12 +19606,16 @@ const getScheduleClientBadges = (
                     matchedClient.frame
                   ),
 
+                loyaltyType:
+                  getLinkedAppointmentLoyaltyType(
+                    extraClient,
+                    matchedClient
+                  ),
+
                 order:
-                  String(
-                    getVisitLabel(
-                      matchedClient.visits ||
-                        0
-                    )
+                  getLinkedAppointmentOrder(
+                    extraClient,
+                    matchedClient
                   ),
               };
             }
@@ -18725,6 +19634,7 @@ const getScheduleClientBadges = (
                 formattedPhone,
 
               clientId: "",
+              loyaltyType: "",
               sendTo: "",
               district: "",
               frame: false,
@@ -18985,11 +19895,16 @@ const getScheduleClientBadges = (
                     client.frame
                   ),
 
+                loyaltyType:
+                  getLinkedAppointmentLoyaltyType(
+                    extraClient,
+                    client
+                  ),
+
                 order:
-                  String(
-                    getVisitLabel(
-                      client.visits || 0
-                    )
+                  getLinkedAppointmentOrder(
+                    extraClient,
+                    client
                   ),
               };
             }
@@ -19040,11 +19955,16 @@ const getScheduleClientBadges = (
               client.frame
             ),
 
+          loyaltyType:
+            getLinkedAppointmentLoyaltyType(
+              currentRow,
+              client
+            ),
+
           order:
-            String(
-              getVisitLabel(
-                client.visits || 0
-              )
+            getLinkedAppointmentOrder(
+              currentRow,
+              client
             ),
         };
       }
@@ -19185,10 +20105,57 @@ const getScheduleClientBadges = (
       return client;
     };
 
+  const getAdditionalClientDraftLoyaltyType = (
+    draft
+  ) => {
+    if (
+      draft?.loyaltyType === "classic" ||
+      draft?.loyaltyType === "new"
+    ) {
+      return draft.loyaltyType;
+    }
+
+    if (
+      draft?.clientId ||
+      String(draft?.order || "").trim()
+    ) {
+      return getAppointmentLoyaltyType(
+        draft
+      );
+    }
+
+    const matchingClients =
+      findExistingClientsByPhone(
+        draft?.phone || ""
+      ).filter(
+        (client) =>
+          isSameNameAndPhone(
+            client.name ||
+              client.arabic_name ||
+              "",
+            client.phone || "",
+            draft?.name || "",
+            draft?.phone || ""
+          )
+      );
+
+    if (matchingClients.length === 1) {
+      return matchingClients[0].loyalty_type === "new"
+        ? "new"
+        : "classic";
+    }
+
+    return getDraftAppointmentLoyaltyType(
+      draft,
+      selectedScheduleDate
+    );
+  };
+
   const resetAdditionalClientDraft =
     () => {
       setAdditionalClientDraft({
         clientId: "",
+        loyaltyType: "",
         name: "",
         phone: "",
         order: "",
@@ -19274,6 +20241,12 @@ const getScheduleClientBadges = (
 
         clientId:
           editClient.clientId || "",
+
+        loyaltyType:
+          getDraftAppointmentLoyaltyType(
+            editClient,
+            selectedScheduleDate
+          ),
 
         name:
           editClient.name || "",
@@ -19452,6 +20425,7 @@ const getScheduleClientBadges = (
       address = "",
       visits = 0,
       frame = false,
+      appointmentLoyaltyType = null,
     }) => {
       const cleanName =
         String(
@@ -19587,9 +20561,30 @@ const getScheduleClientBadges = (
           }
 
           /*
-            مسارات المواعيد الحالية تبقى
-            على الدالة القديمة دون تغيير.
+            مسارات Send To تستخدم دالة
+            حماية نظام الولاء عند الإنشاء.
           */
+
+          if (
+            appointmentLoyaltyType === "classic" ||
+            appointmentLoyaltyType === "new"
+          ) {
+            return supabase.rpc(
+              "paradise_find_or_create_loyalty_client",
+              {
+                ...sharedParameters,
+
+                p_appointment_loyalty_type:
+                  appointmentLoyaltyType,
+              }
+            );
+          }
+
+          /*
+            بقية المسارات تستمر باستخدام
+            الدالة السابقة.
+          */
+
           return supabase.rpc(
             "paradise_find_or_create_client",
             sharedParameters
@@ -20142,7 +21137,10 @@ const getScheduleClientBadges = (
   };
 
   const subtractOneVisitForClientId =
-    async (clientIdValue) => {
+    async (
+      clientIdValue,
+      appointment
+    ) => {
       const numericClientId =
         Number(clientIdValue);
 
@@ -20175,14 +21173,115 @@ const getScheduleClientBadges = (
         جهازان على العميلة نفسها في الوقت
         نفسه.
       */
+      const matchedClient =
+        clients.find(
+          (client) =>
+            String(client.id) ===
+            String(numericClientId)
+        );
+
+      if (!matchedClient) {
+        alert(
+          "تم تغيير حالة الموعد، لكن تعذر تحديد بروفايل العميلة للخصم. يرجى مراجعة البروفايل."
+        );
+
+        return false;
+      }
+
+      const appointmentLoyaltyType =
+        getAppointmentLoyaltyType(
+          appointment
+        );
+
+      const currentClientLoyaltyType =
+        matchedClient.loyalty_type === "new"
+          ? "new"
+          : "classic";
+
+      /*
+        الموعد المسجل بنظام ولاء سابق
+        لا يخصم من نظام الولاء الحالي.
+      */
+
+      if (
+        appointmentLoyaltyType !==
+        currentClientLoyaltyType
+      ) {
+        return false;
+      }
+
+      const currentVisits =
+        Number(matchedClient.visits || 0);
+
+      const appointmentVisits =
+        orderToVisits(
+          appointment?.order,
+          appointmentLoyaltyType
+        );
+
+      if (
+        !Number.isSafeInteger(currentVisits) ||
+        currentVisits < 0
+      ) {
+        alert(
+          "عداد الولاء غير صحيح. يرجى مراجعة البروفايل."
+        );
+
+        return false;
+      }
+
+      /*
+        لا يوجد شيء يمكن خصمه
+        عندما يكون العداد صفرًا.
+      */
+
+      if (currentVisits === 0) {
+        return false;
+      }
+
+      /*
+        حماية العداد من خصم موعد قديم
+        أو رقم خدمة لا يمثل المرحلة الحالية.
+      */
+
+      if (
+        appointmentVisits === null ||
+        appointmentVisits !== currentVisits
+      ) {
+        alert(
+          "تم تغيير حالة الموعد دون خصم طبعة الولاء، لأن رقم الخدمة لا يطابق العداد الحالي. يرجى مراجعة البروفايل."
+        );
+
+        return false;
+      }
+
+      if (
+        !canAppointmentUpdateLoyaltyCounter(
+          matchedClient,
+          selectedScheduleDate
+        )
+      ) {
+        alert(
+          "لم يتم خصم طبعة الولاء تلقائيًا لأن تاريخ الموعد غير صالح أو توجد خدمة أحدث للعميلة."
+        );
+
+        return false;
+      }
+
       const {
         data,
         error,
       } = await supabase.rpc(
-        "paradise_subtract_client_visit",
+        "paradise_subtract_client_visit_v2",
         {
           p_client_id:
             numericClientId,
+
+          p_expected_type:
+            appointmentLoyaltyType,
+
+          p_expected_visits:
+            currentVisits,
         }
       );
 
@@ -20222,40 +21321,38 @@ const getScheduleClientBadges = (
         );
 
       setClients(
-        (previousClients) => {
-          const clientExists =
-            previousClients.some(
-              (client) =>
-                String(client.id) ===
+        (previousClients) =>
+          previousClients.map(
+            (client) => {
+              if (
+                String(client.id) !==
                 String(nextClient.id)
-            );
+              ) {
+                return client;
+              }
 
-          if (!clientExists) {
-            return [
-              nextClient,
-              ...previousClients,
-            ].sort(
-              (
-                firstClient,
-                secondClient
-              ) =>
-                Number(
-                  secondClient.id || 0
-                ) -
-                Number(
-                  firstClient.id || 0
-                )
-            );
-          }
+              if (
+                Number(client.visits || 0) !==
+                  currentVisits ||
+                client.loyalty_type !==
+                  currentClientLoyaltyType ||
+                client.last_activity_at !==
+                  matchedClient.last_activity_at
+              ) {
+                return client;
+              }
 
-          return previousClients.map(
-            (client) =>
-              String(client.id) ===
-              String(nextClient.id)
-                ? nextClient
-                : client
-          );
-        }
+              return {
+                ...client,
+
+                visits:
+                  nextClient.visits,
+
+                last_activity_at:
+                  nextClient.last_activity_at,
+              };
+            }
+          )
       );
 
       return true;
@@ -20265,7 +21362,8 @@ const getScheduleClientBadges = (
   const subtractOneVisitForScheduleRow =
     async (row) =>
       subtractOneVisitForClientId(
-        row?.clientId || ""
+        row?.clientId || "",
+        row
       );
 
   const updateAdditionalClientDraft = (
@@ -20302,10 +21400,18 @@ const getScheduleClientBadges = (
           phone: value,
 
           /*
-            عند تغيير الجوال نلغي الربط السابق؛
-            حتى لا يبقى clientId لعميلة مختلفة.
+            عند تغيير الجوال نلغي الربط
+            ونوع الولاء الخاص بالهوية السابقة.
           */
           clientId: "",
+          loyaltyType: "",
+
+          ...(previousDraft.clientId ||
+            previousDraft.loyaltyType
+            ? {
+                order: "",
+              }
+            : {}),
         })
       );
 
@@ -20320,10 +21426,18 @@ const getScheduleClientBadges = (
           name: value,
 
           /*
-            عند تغيير الاسم نلغي الربط السابق؛
-            ويعاد تحديد العميلة الصحيحة عند الحفظ.
+            عند تغيير الاسم نلغي الربط
+            ونوع الولاء الخاص بالهوية السابقة.
           */
           clientId: "",
+          loyaltyType: "",
+
+          ...(previousDraft.clientId ||
+            previousDraft.loyaltyType
+            ? {
+                order: "",
+              }
+            : {}),
         })
       );
 
@@ -20333,6 +21447,16 @@ const getScheduleClientBadges = (
     setAdditionalClientDraft(
       (previousDraft) => ({
         ...previousDraft,
+
+        ...(field === "order"
+          ? {
+              loyaltyType:
+                getAdditionalClientDraftLoyaltyType(
+                  previousDraft
+                ),
+            }
+          : {}),
+
         [field]: value,
       })
     );
@@ -20363,7 +21487,10 @@ const getScheduleClientBadges = (
         targetList ===
         "عملائنا"
           ? orderToVisits(
-              extraClient.order
+              extraClient.order,
+              getAppointmentLoyaltyType(
+                extraClient
+              )
             )
           : 0;
 
@@ -20521,6 +21648,11 @@ const getScheduleClientBadges = (
           visits:
             visitsValue,
 
+          appointmentLoyaltyType:
+            getAppointmentLoyaltyType(
+              extraClient
+            ),
+
           frame:
             Boolean(
               extraClient.frame
@@ -20559,6 +21691,11 @@ const getScheduleClientBadges = (
                   clientId:
                     linkedClientId,
 
+                  loyaltyType:
+                    getAppointmentLoyaltyType(
+                      extraClient
+                    ),
+
                   sendTo:
                     "عملائنا",
                 }
@@ -20575,6 +21712,19 @@ const getScheduleClientBadges = (
         "additionalClients",
         linkedExtraClients
       );
+
+      if (
+        getAppointmentLoyaltyType(
+          extraClient
+        ) !==
+        safeClientResult.client.loyalty_type
+      ) {
+        alert(
+          "تم ربط العميلة بالبروفايل، لكن نظام الولاء المسجل في الموعد مختلف عن نظام ولاء البروفايل.\n\nتم الاحتفاظ برقم الخدمة ونظام الولاء المسجل في الموعد، دون تعديل عداد البروفايل عند الربط."
+        );
+
+        return;
+      }
 
       alert(
         safeClientResult.created
@@ -20860,13 +22010,32 @@ const getScheduleClientBadges = (
       إذا كانت العميلة موجودة أصلًا،
       نعرض رقم خدمتها الحالي من سجلها.
     */
-    if (exactExistingClient) {
-      cleanDraftFields.order =
-        String(
-          getVisitLabel(
-            exactExistingClient
-              .visits || 0
+    cleanDraftFields.loyaltyType =
+      identityUnchanged
+        ? getDraftAppointmentLoyaltyType(
+            currentExtraClient,
+            selectedScheduleDate
           )
+        : getAdditionalClientDraftLoyaltyType(
+            additionalClientDraft
+          );
+
+    if (exactExistingClient) {
+      const previousAppointment =
+        isEditing
+          ? currentExtraClient
+          : null;
+
+      cleanDraftFields.loyaltyType =
+        getLinkedAppointmentLoyaltyType(
+          previousAppointment,
+          exactExistingClient
+        );
+
+      cleanDraftFields.order =
+        getLinkedAppointmentOrder(
+          previousAppointment,
+          exactExistingClient
         );
     }
 
@@ -21307,7 +22476,10 @@ const getScheduleClientBadges = (
         targetList ===
         "عملائنا"
           ? orderToVisits(
-              row.order
+              row.order,
+              getAppointmentLoyaltyType(
+                row
+              )
             )
           : 0;
 
@@ -21356,6 +22528,11 @@ const getScheduleClientBadges = (
           visits:
             visitsValue,
 
+          appointmentLoyaltyType:
+            getAppointmentLoyaltyType(
+              row
+            ),
+
           frame:
             Boolean(
               row.frame
@@ -21378,6 +22555,11 @@ const getScheduleClientBadges = (
 
         clientId:
           linkedClientId,
+
+        loyaltyType:
+          getAppointmentLoyaltyType(
+            row
+          ),
 
         sendTo:
           "عملائنا",
@@ -21441,6 +22623,9 @@ const getScheduleClientBadges = (
                       clientId:
                         linkedClientId,
 
+                      loyaltyType:
+                        linkedRowSnapshot.loyaltyType,
+
                       sendTo:
                         "عملائنا",
                     }
@@ -21471,6 +22656,19 @@ const getScheduleClientBadges = (
         linkedRowSnapshot,
         cellStyles || {}
       );
+
+      if (
+        getAppointmentLoyaltyType(
+          row
+        ) !==
+        safeClientResult.client.loyalty_type
+      ) {
+        alert(
+          "تم ربط العميلة بالبروفايل، لكن نظام الولاء المسجل في الموعد مختلف عن نظام ولاء البروفايل.\n\nتم الاحتفاظ برقم الخدمة ونظام الولاء المسجل في الموعد، دون تعديل عداد البروفايل عند الربط."
+        );
+
+        return;
+      }
 
       alert(
         safeClientResult.created
@@ -21599,6 +22797,55 @@ const getScheduleClientBadges = (
 
 
   };
+const preparePastedAppointmentLoyalty = (
+  appointment,
+  appointmentDate
+) => {
+  const linkedClient = clients.find(
+    (client) =>
+      appointment?.clientId &&
+      String(client.id) ===
+        String(appointment.clientId)
+  );
+
+  const cleanDate =
+    String(
+      appointmentDate || ""
+    ).slice(0, 10);
+
+  let loyaltyType =
+    getAppointmentLoyaltyType(
+      appointment
+    );
+
+  if (
+    cleanDate >= getCurrentLocalDate()
+  ) {
+    if (linkedClient) {
+      loyaltyType =
+        linkedClient.loyalty_type === "new"
+          ? "new"
+          : "classic";
+    } else if (!appointment?.clientId) {
+      loyaltyType =
+        DEFAULT_NEW_CLIENT_LOYALTY_TYPE;
+    }
+  }
+
+  return {
+    ...appointment,
+
+    loyaltyType,
+
+    /*
+      الموعد المنسوخ لا يمثل طبعة
+      ولاء جديدة تلقائيًا.
+    */
+
+    order: "",
+  };
+};
+
 const cloneScheduleRowWithoutTime = (row) => {
   const clonedRow = JSON.parse(JSON.stringify(row || {}));
 
@@ -21795,6 +23042,56 @@ const handleScheduleRowAction = (rowIndex, action) => {
     };
 
     delete pastedRow.invoiceLinks;
+
+    const containsCopiedOrders =
+      Boolean(
+        String(
+          pastedRow.order || ""
+        ).trim()
+      ) ||
+      getAdditionalClientsForRow(
+        pastedRow
+      ).some(
+        (client) =>
+          Boolean(
+            String(
+              client.order || ""
+            ).trim()
+          )
+      );
+
+    if (containsCopiedOrders) {
+      const confirmed = window.confirm(
+        "سيتم لصق بيانات الموعد دون نسخ رقم الخدمة Orders، لحماية عداد الولاء من تكرار الطبعات.\n\nيمكنك تحديد رقم الخدمة الصحيح بعد اللصق.\n\nهل تريد المتابعة؟"
+      );
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    Object.assign(
+      pastedRow,
+      preparePastedAppointmentLoyalty(
+        pastedRow,
+        selectedScheduleDate
+      )
+    );
+
+    if (
+      Array.isArray(
+        pastedRow.additionalClients
+      )
+    ) {
+      pastedRow.additionalClients =
+        pastedRow.additionalClients.map(
+          (client) =>
+            preparePastedAppointmentLoyalty(
+              client,
+              selectedScheduleDate
+            )
+        );
+    }
 
     if (
       pastedRow.status ===
@@ -22028,6 +23325,16 @@ const handleScheduleRowAction = (rowIndex, action) => {
     const updatedRowSnapshot = {
       ...originalRow,
 
+      ...(field === "order"
+        ? {
+            loyaltyType:
+              getDraftAppointmentLoyaltyType(
+                originalRow,
+                selectedScheduleDate
+              ),
+          }
+        : {}),
+
       ...(field === "driverId"
         ? {
             driverId: String(
@@ -22071,8 +23378,15 @@ const handleScheduleRowAction = (rowIndex, action) => {
       ...(identityChanged
         ? {
             clientId: "",
+            loyaltyType: "",
             clientLocationId: "",
             sendTo: "",
+
+            ...(originalRow.clientId
+              ? {
+                  order: "",
+                }
+              : {}),
           }
         : {}),
     };
@@ -22151,8 +23465,24 @@ const handleScheduleRowAction = (rowIndex, action) => {
             )
         ) || null;
 
+      const appointmentLoyaltyType =
+        getAppointmentLoyaltyType(
+          updatedRowSnapshot
+        );
+
+      const currentClientLoyaltyType =
+        matchedClientForOrder?.loyalty_type === "new"
+          ? "new"
+          : "classic";
+
       const visitsValue =
-        orderToVisits(value);
+        appointmentLoyaltyType ===
+        currentClientLoyaltyType
+          ? orderToVisits(
+              value,
+              appointmentLoyaltyType
+            )
+          : null;
 
       const excludedOrderStatuses = [
         "Cancel",
@@ -22181,7 +23511,11 @@ const handleScheduleRowAction = (rowIndex, action) => {
       if (
         matchedClientForOrder &&
         visitsValue !== null &&
-        orderCanUpdateProfile
+        orderCanUpdateProfile &&
+        canAppointmentUpdateLoyaltyCounter(
+          matchedClientForOrder,
+          selectedScheduleDate
+        )
       ) {
         const activityTime =
           new Date().toISOString();
@@ -22258,17 +23592,35 @@ const handleScheduleRowAction = (rowIndex, action) => {
             "id",
             matchedClientForOrder.id
           )
-          .select(
-            "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+          .eq(
+            "visits",
+            Number(
+              matchedClientForOrder.visits || 0
+            )
           )
-          .single();
+          .eq(
+            "loyalty_type",
+            currentClientLoyaltyType
+          )
+          .select(
+            "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+          )
+          .maybeSingle();
 
         if (error) {
           console.log(
             "Client order date update error:",
             error
           );
-        } else if (updatedClient) {
+
+          alert(
+            "تم تعديل رقم الخدمة في الموعد، لكن تعذر تحديث كرت الولاء. يرجى مراجعة البروفايل."
+          );
+        } else if (!updatedClient) {
+          alert(
+            "لم يتم تحديث كرت الولاء لأن بيانات العميلة تغيرت أو لم تعد متاحة. حدث الصفحة وراجع البروفايل."
+          );
+        } else {
           const nextClient =
             normalizeClientRecord(
               updatedClient
@@ -22277,11 +23629,38 @@ const handleScheduleRowAction = (rowIndex, action) => {
           setClients(
             (previousClients) =>
               previousClients.map(
-                (client) =>
-                  String(client.id) ===
-                  String(nextClient.id)
-                    ? nextClient
-                    : client
+                (client) => {
+                  if (
+                    String(client.id) !==
+                    String(nextClient.id)
+                  ) {
+                    return client;
+                  }
+
+                  if (
+                    Number(client.visits || 0) !==
+                      Number(
+                        matchedClientForOrder.visits || 0
+                      ) ||
+                    client.loyalty_type !==
+                      currentClientLoyaltyType ||
+                    client.last_activity_at !==
+                      matchedClientForOrder.last_activity_at ||
+                    client.last_order_at !==
+                      matchedClientForOrder.last_order_at
+                  ) {
+                    return client;
+                  }
+
+                  return {
+                    ...client,
+                    visits: nextClient.visits,
+                    last_activity_at:
+                      nextClient.last_activity_at,
+                    last_order_at:
+                      nextClient.last_order_at,
+                  };
+                }
               )
           );
         }
@@ -22667,7 +24046,8 @@ if (field === "frame") {
 
         await subtractOneVisitForClientId(
           extraClient.clientId ||
-            ""
+            "",
+          extraClient
         );
       }
     }
@@ -22709,6 +24089,73 @@ const normalizeOrderLabelForStats = (orderValue) =>
 
   return true;
 };
+
+  const getNewLoyaltyRewardCounts = (rows) => {
+    const excludedStatuses = [
+      "Cancel",
+      "Postponed",
+      "Gift Giver",
+    ];
+
+    const rewardOrders = (rows || []).flatMap(
+      (row) => {
+        const orders = [];
+
+        if (
+          getAppointmentLoyaltyType(row) === "new" &&
+          !excludedStatuses.includes(
+            String(row.status || "").trim()
+          )
+        ) {
+          orders.push(
+            normalizeOrderLabelForStats(
+              row.order
+            )
+          );
+        }
+
+        getAdditionalClientsForRow(row).forEach(
+          (extraClient) => {
+            const effectiveStatus =
+              String(
+                extraClient.status ||
+                  row.status ||
+                  ""
+              ).trim();
+
+            if (
+              getAppointmentLoyaltyType(
+                extraClient
+              ) === "new" &&
+              !excludedStatuses.includes(
+                effectiveStatus
+              )
+            ) {
+              orders.push(
+                normalizeOrderLabelForStats(
+                  extraClient.order
+                )
+              );
+            }
+          }
+        );
+
+        return orders;
+      }
+    );
+
+    return {
+      newLoyaltyHalfPriceRewards:
+        rewardOrders.filter(
+          (order) => order === "50%"
+        ).length,
+
+      newLoyaltyFreeRewards:
+        rewardOrders.filter(
+          (order) => order === "1 Free"
+        ).length,
+    };
+  };
 
   const getAppointmentStats = () => {
     const rows = getRowsForDate(selectedScheduleDate);
@@ -22922,6 +24369,19 @@ const normalizeOrderLabelForStats = (orderValue) =>
         "2 Free"
     ).length;
 
+    /*
+      إحصائيات نظام الولاء الجديد.
+
+      نحتسب العميلة الأساسية وعميلات
+      نفس المنزل بشكل مستقل، ونستبعد
+      المواعيد الملغاة والمؤجلة.
+    */
+
+    const {
+      newLoyaltyHalfPriceRewards,
+      newLoyaltyFreeRewards,
+    } = getNewLoyaltyRewardCounts(rows);
+
     const totalCommission =
       getTotalTherapistCommission(
         manual
@@ -22955,6 +24415,8 @@ const normalizeOrderLabelForStats = (orderValue) =>
       giftsReceived,
       freeGifts,
       twoFreeGifts,
+      newLoyaltyHalfPriceRewards,
+      newLoyaltyFreeRewards,
       averageServicePrice: totalServices
         ? totalIncome / totalServices
         : 0,
@@ -24379,6 +25841,9 @@ const normalizeOrderLabelForStats = (orderValue) =>
       giftsReceived: rows.filter((row) => row.status === "Gift Done").length,
       freeGifts: rows.filter((row) => row.order === "Free").length,
       twoFreeGifts: rows.filter((row) => row.order === "2 Free").length,
+
+      ...getNewLoyaltyRewardCounts(rows),
+
       clientsTurnedAway,
       commissionJoce: parseAmount(manual.commissionJoce),
       commissionCaren: parseAmount(manual.commissionCaren),
@@ -24719,6 +26184,17 @@ const normalizeOrderLabelForStats = (orderValue) =>
       giftsReceived: sum((day) => day.giftsReceived),
       freeGifts: sum((day) => day.freeGifts),
       twoFreeGifts: sum((day) => day.twoFreeGifts),
+
+      newLoyaltyHalfPriceRewards:
+        sum(
+          (day) => day.newLoyaltyHalfPriceRewards || 0
+        ),
+
+      newLoyaltyFreeRewards:
+        sum(
+          (day) => day.newLoyaltyFreeRewards || 0
+        ),
+
       totalTransportation: sum((day) => day.transportation),
       clientsTurnedAway: sum((day) => day.clientsTurnedAway),
       lostRevenue,
@@ -25610,6 +27086,7 @@ const normalizeOrderLabelForStats = (orderValue) =>
     labelValueRow("Total Clients", totalClients, "Gifts Added", stats.giftsAdded, "TotalValue"),
     labelValueRow("Gifts Received", stats.giftsReceived, "1 Service Gift", stats.freeGifts),
     labelValueRow("2 Service Gift", stats.twoFreeGifts, "", ""),
+    labelValueRow("New Loyalty - 50%", stats.newLoyaltyHalfPriceRewards, "New Loyalty - 1 Free", stats.newLoyaltyFreeRewards),
     blankRow(),
 
     sectionTitle("Target & Services"),
@@ -26366,8 +27843,116 @@ const normalizeOrderLabelForStats = (orderValue) =>
   const appointmentStats = getAppointmentStats();
 
 
+  // ==========================================
+  // 🖼️ LOYALTY CARD SYSTEM
+  // ==========================================
+
+  /*
+    النظام الكلاسيكي والجديد يستخدمان
+    نفس الترقيم الداخلي المكون من 11 مرحلة.
+
+    النظام الجديد يتجاوز المرحلة الداخلية 10.
+
+    نحافظ بذلك على رقم الدورة والطبعات
+    الحالية دون إعادة احتساب البيانات القديمة.
+  */
+
+  const newLoyaltyCardStages = {
+    1: {
+      image: newCard1,
+      label: "1",
+    },
+
+    2: {
+      image: newCard2,
+      label: "2",
+    },
+
+    3: {
+      image: newCard3,
+      label: "3",
+    },
+
+    4: {
+      image: newCard4,
+      label: "4",
+    },
+
+    5: {
+      image: newCard50,
+      label: "50%",
+    },
+
+    6: {
+      image: newCard6,
+      label: "5",
+    },
+
+    7: {
+      image: newCard7,
+      label: "6",
+    },
+
+    8: {
+      image: newCard8,
+      label: "7",
+    },
+
+    9: {
+      image: newCard9,
+      label: "8",
+    },
+
+    11: {
+      image: newCardFree,
+      label: "1 Free",
+    },
+  };
+
   // 🖼️ CARD SYSTEM
-const getCardImage = (visits) => {
+const getCardImage = (
+  visits,
+  loyaltyType = "classic"
+) => {
+
+  /*
+    النظام الجديد:
+    اختيار الصورة حسب المرحلة الداخلية،
+    مع الحفاظ على دورة من 11 مرحلة.
+  */
+  if (loyaltyType === "new") {
+    const numericVisits =
+      Number(visits || 0);
+
+    if (
+      !Number.isInteger(numericVisits) ||
+      numericVisits <= 0
+    ) {
+      return newCard0;
+    }
+
+    const cycle =
+      ((numericVisits - 1) % 11) + 1;
+
+    /*
+      المرحلة 10 خاصة بالنظام الكلاسيكي.
+
+      إذا ظهرت بصورة غير متوقعة،
+      نعرض آخر كرت قبل المكافأة،
+      ولا نختم المكافأة المجانية تلقائيًا.
+    */
+    if (cycle === 10) {
+      return newCard9;
+    }
+
+    return (
+      newLoyaltyCardStages[cycle]?.image ||
+      newCard0
+    );
+  }
+
+  // النظام الكلاسيكي — بدون تغيير
+
   // أول كرت فقط
   if (visits === 0) return card0;
 
@@ -26414,13 +27999,48 @@ const getCardImage = (visits) => {
 };
 
   // 🏷️ LABELS
-const getVisitLabel = (visits) => {
+const getVisitLabel = (
+  visits,
+  loyaltyType = "classic"
+) => {
   const numericVisits = Number(visits || 0);
 
   if (numericVisits <= 0) return "0";
 
   const cycle = ((numericVisits - 1) % 11) + 1;
   const cardCycle = Math.floor((numericVisits - 1) / 11) + 1;
+
+  /*
+    النظام الجديد:
+    نفس رقم الدورة، مع مسميات
+    المكافآت الجديدة.
+  */
+  if (loyaltyType === "new") {
+
+    if (!Number.isInteger(numericVisits)) {
+      return "غير صالح";
+    }
+
+    /*
+      المرحلة التاسعة الكلاسيكية محمية
+      ولا تعتبر مكافأة مستخدمة في الجديد.
+    */
+    if (cycle === 10) {
+      return cardCycle > 1
+        ? `(C${cardCycle}) 9 محمية`
+        : "9 محمية";
+    }
+
+    const newVisitLabel =
+      newLoyaltyCardStages[cycle]?.label ||
+      "غير صالح";
+
+    return cardCycle > 1
+      ? `(C${cardCycle}) ${newVisitLabel}`
+      : newVisitLabel;
+  }
+
+  // النظام الكلاسيكي — بدون تغيير
 
   let visitLabel = "0";
 
@@ -26608,14 +28228,42 @@ const sendWhatsApp = async (client) => {
   };
 
   const filteredClients = clients.filter((c) => {
-  const matchesSearch = clientMatchesSearch(c, search);
+    const matchesSearch =
+      clientMatchesSearch(c, search);
 
-  const matchesVisits =
-    loyaltyVisitsFilter === "" ||
-    Number(c.visits || 0) === Number(loyaltyVisitsFilter);
+    const clientLoyaltyType =
+      c.loyalty_type === "new"
+        ? "new"
+        : "classic";
 
-  return matchesSearch && matchesVisits;
-});
+    const matchesType =
+      loyaltyTypeFilter === "" ||
+      clientLoyaltyType === loyaltyTypeFilter;
+
+    const matchesVisits =
+      loyaltyVisitsFilter === "" ||
+      Number(c.visits || 0) ===
+        Number(loyaltyVisitsFilter);
+
+    const displayedStage =
+      normalizeOrderLabelForStats(
+        getVisitLabel(
+          c.visits,
+          clientLoyaltyType
+        )
+      );
+
+    const matchesStage =
+      loyaltyStageFilter === "" ||
+      displayedStage === loyaltyStageFilter;
+
+    return (
+      matchesSearch &&
+      matchesType &&
+      matchesVisits &&
+      matchesStage
+    );
+  });
 
   // 🔍 CLIENTS TABLE SEARCH
   const filteredClientsTable = clients
@@ -30443,7 +32091,7 @@ messageType === "reminder"
         })
         .eq("id", client.id)
         .select(
-          "id,name,arabic_name,loyalty_card_name,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
+          "id,name,arabic_name,loyalty_card_name,loyalty_type,phone,secondary_phone,address,visits,frame,blacklist,exclude_from_inactive_clients,notes,last_order_at,last_activity_at,last_contacted_at,last_contacted_by_name,last_contacted_by_auth_user_id"
         )
         .single();
 
@@ -31852,7 +33500,10 @@ messageType === "reminder"
               }}
             >
               <img
-                src={getCardImage(loyaltyClient.visits)}
+                src={getCardImage(
+                  loyaltyClient.visits,
+                  loyaltyClient.loyalty_type
+                )}
                 alt=""
                 crossOrigin="anonymous"
                 style={{
@@ -32080,7 +33731,10 @@ messageType === "reminder"
                         textAlign: "left",
                       }}
                     >
-                      Visits: {getVisitLabel(loyaltyClient.visits)}
+                      Visits: {getVisitLabel(
+                        loyaltyClient.visits,
+                        loyaltyClient.loyalty_type
+                      )}
                     </span>
 
                     <label
@@ -45412,7 +47066,11 @@ if (screen === "menu") {
           </datalist>
 
           <datalist id="orderList">
-            {orderOptions.map((option) => (
+            {getLoyaltyOrderOptions(
+              getAdditionalClientDraftLoyaltyType(
+                additionalClientDraft
+              )
+            ).map((option) => (
               <option key={option} value={option} />
             ))}
           </datalist>
@@ -45434,7 +47092,7 @@ if (screen === "menu") {
                 client.arabic_name,
                 client.phone,
                 client.address,
-                getVisitLabel(client.visits || 0),
+                getVisitLabel(client.visits || 0, client.loyalty_type),
               ];
 
               return searchableValues.some((value) =>
@@ -45701,7 +47359,8 @@ if (screen === "menu") {
                               }}
                             >
                               {getVisitLabel(
-                                client.visits || 0
+                                client.visits || 0,
+                                client.loyalty_type
                               )}
                             </span>
                           </div>
@@ -47541,8 +49200,10 @@ margin: "0 auto",
   padding: "0px",
 
   ...(
-    ["Free", "2 Free"].includes(
-      String(row.order || "").trim()
+    ["Free", "2 Free", "50%", "1 Free"].includes(
+      normalizeOrderLabelForStats(
+        row.order
+      )
     )
       ? {
           backgroundColor:
@@ -47596,7 +49257,15 @@ margin: "0 auto",
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          stepScheduleOrder(index, row.order, 1);
+          stepScheduleOrder(
+            index,
+            row.order,
+            1,
+            getDraftAppointmentLoyaltyType(
+              row,
+              selectedScheduleDate
+            )
+          );
         }}
         style={{
           width: "14px",
@@ -47621,7 +49290,15 @@ margin: "0 auto",
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          stepScheduleOrder(index, row.order, -1);
+          stepScheduleOrder(
+            index,
+            row.order,
+            -1,
+            getDraftAppointmentLoyaltyType(
+              row,
+              selectedScheduleDate
+            )
+          );
         }}
         style={{
           width: "14px",
@@ -48441,11 +50118,12 @@ margin: "0 auto",
                                         [
                                           "Free",
                                           "2 Free",
+                                          "50%",
+                                          "1 Free",
                                         ].includes(
-                                          String(
-                                            extraClient.order ||
-                                              ""
-                                          ).trim()
+                                          normalizeOrderLabelForStats(
+                                            extraClient.order
+                                          )
                                         )
                                           ? {
                                               backgroundColor:
@@ -48511,9 +50189,16 @@ margin: "0 auto",
                                           event.preventDefault();
                                           event.stopPropagation();
 
+                                          const loyaltyType =
+                                            getDraftAppointmentLoyaltyType(
+                                              extraClient,
+                                              selectedScheduleDate
+                                            );
+
                                           const currentIndex =
                                             getOrderStepIndex(
-                                              extraClient.order
+                                              extraClient.order,
+                                              loyaltyType
                                             );
 
                                           const nextOrder =
@@ -48521,7 +50206,8 @@ margin: "0 auto",
                                               Math.max(
                                                 0,
                                                 currentIndex + 1
-                                              )
+                                              ),
+                                              loyaltyType
                                             );
 
                                           updateAdditionalClientField(
@@ -48557,9 +50243,16 @@ margin: "0 auto",
                                           event.preventDefault();
                                           event.stopPropagation();
 
+                                          const loyaltyType =
+                                            getDraftAppointmentLoyaltyType(
+                                              extraClient,
+                                              selectedScheduleDate
+                                            );
+
                                           const currentIndex =
                                             getOrderStepIndex(
-                                              extraClient.order
+                                              extraClient.order,
+                                              loyaltyType
                                             );
 
                                           const nextOrder =
@@ -48567,7 +50260,8 @@ margin: "0 auto",
                                               Math.max(
                                                 0,
                                                 currentIndex - 1
-                                              )
+                                              ),
+                                              loyaltyType
                                             );
 
                                           updateAdditionalClientField(
@@ -49272,6 +50966,14 @@ margin: "0 auto",
                   [
                     "2 Free",
                     appointmentStats.twoFreeGifts,
+                  ],
+                  [
+                    "50%",
+                    appointmentStats.newLoyaltyHalfPriceRewards,
+                  ],
+                  [
+                    "1 Free",
+                    appointmentStats.newLoyaltyFreeRewards,
                   ],
                   [
                     "Avg Services Price",
@@ -60077,18 +61779,28 @@ if (screen === "finance") {
                   }}
                 >
                   <h3 style={financeHeaderStyle}>
-                    Loyalty Card Gifts
+                    Loyalty Card Rewards
                   </h3>
 
                   {renderFinanceRows([
                     [
-                      "1 Service",
+                      "Classic - 1 Service",
                       financeStats.freeGifts,
                     ],
                     [
-                      "2 Service",
+                      "Classic - 2 Services",
                       financeStats
                         .twoFreeGifts,
+                    ],
+                    [
+                      "New - 50%",
+                      financeStats
+                        .newLoyaltyHalfPriceRewards,
+                    ],
+                    [
+                      "New - 1 Free",
+                      financeStats
+                        .newLoyaltyFreeRewards,
                     ],
                   ])}
                 </div>
@@ -68361,7 +70073,8 @@ if (screen === "potentialClients") {
                 }}
               >
                 {getVisitLabel(
-                  selectedClient.visits
+                  selectedClient.visits,
+                  selectedClient.loyalty_type
                 )}
               </div>
             </div>
@@ -68385,7 +70098,8 @@ if (screen === "potentialClients") {
             >
               <img
                 src={getCardImage(
-                  selectedClient.visits
+                  selectedClient.visits,
+                  selectedClient.loyalty_type
                 )}
                 alt="loyalty card"
                 crossOrigin="anonymous"
@@ -68428,6 +70142,126 @@ if (screen === "potentialClients") {
                   selectedClient.name}
               </div>
             </div>
+          </div>
+
+          {/* LOYALTY TYPE CONTROL */}
+
+          <div
+            style={{
+              position: "relative",
+              zIndex: 1,
+              width: "100%",
+              margin: "0 auto 18px",
+              padding: "16px 18px",
+              boxSizing: "border-box",
+              borderRadius: "22px",
+              border:
+                "1px solid rgba(178,143,114,0.34)",
+              background:
+                "linear-gradient(145deg, #fffaf5, #eee0d3)",
+              boxShadow:
+                "0 10px 24px rgba(75,46,31,0.07)",
+              direction: "rtl",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "10px",
+                marginBottom: "12px",
+              }}
+            >
+              <span
+                style={{
+                  color: "#4b3327",
+                  fontSize: "13px",
+                  fontWeight: "900",
+                }}
+              >
+                نظام الولاء الحالي
+              </span>
+
+              <span
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "999px",
+                  background:
+                    selectedClient.loyalty_type === "new"
+                      ? "#e1ebdf"
+                      : "#ead8c8",
+                  color:
+                    selectedClient.loyalty_type === "new"
+                      ? "#375c3b"
+                      : "#73513a",
+                  fontSize: "11px",
+                  fontWeight: "900",
+                }}
+              >
+                {selectedClient.loyalty_type === "new"
+                  ? "New Loyalty"
+                  : "Classic Loyalty"}
+              </span>
+            </div>
+
+            {canEditData && (
+              <>
+                <button
+                  type="button"
+                  onClick={async (event) => {
+                    const button =
+                      event.currentTarget;
+
+                    button.disabled = true;
+
+                    try {
+                      await switchClientLoyaltyType(
+                        selectedClient,
+                        selectedClient.loyalty_type === "new"
+                          ? "classic"
+                          : "new"
+                      );
+                    } finally {
+                      button.disabled = false;
+                    }
+                  }}
+                  style={{
+                    width: "100%",
+                    minHeight: "43px",
+                    padding: "10px 14px",
+                    borderRadius: "13px",
+                    border:
+                      "1px solid rgba(151,110,82,0.35)",
+                    background:
+                      "linear-gradient(145deg, #a87b5d, #80583f)",
+                    color: "#ffffff",
+                    fontSize: "12px",
+                    fontWeight: "900",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  {selectedClient.loyalty_type === "new"
+                    ? "التحويل إلى الولاء الكلاسيكي"
+                    : "التحويل إلى الولاء الجديد"}
+                </button>
+
+                <div
+                  style={{
+                    color: "#8a6750",
+                    fontSize: "10px",
+                    lineHeight: "1.7",
+                    textAlign: "center",
+                    marginTop: "9px",
+                  }}
+                >
+                  يتم الاحتفاظ بعدد الطبعات ورقم دورة الكرت
+                  عند التحويل.
+                </div>
+              </>
+            )}
           </div>
 
           {canEditData && (
@@ -69244,7 +71078,8 @@ if (screen === "potentialClients") {
                   "◆",
                   "عدد الخدمات",
                   getVisitLabel(
-                    selectedClient.visits
+                    selectedClient.visits,
+                    selectedClient.loyalty_type
                   ),
                 ],
                 [
@@ -74403,7 +76238,7 @@ if (screen === "potentialClients") {
                         </td>
 
                         <td style={{ padding: "12px", fontWeight: "bold" }}>
-                          {getVisitLabel(c.visits)}
+                          {getVisitLabel(c.visits, c.loyalty_type)}
                         </td>
 
                         <td style={{ padding: "12px" }}>
@@ -74471,7 +76306,7 @@ if (screen === "potentialClients") {
                           {c.address || "-"}
                         </td>
                         <td style={{ padding: "14px", fontWeight: "bold" }}>
-                          {getVisitLabel(c.visits)}
+                          {getVisitLabel(c.visits, c.loyalty_type)}
                         </td>
                         <td style={{ padding: "14px" }}>
                           {c.frame ? "🖼️ نعم" : "-"}
@@ -74639,10 +76474,95 @@ if (screen === "potentialClients") {
             flexWrap: "wrap",
           }}
         >
+          <select
+            value={loyaltyTypeFilter}
+            onChange={(event) => {
+              setLoyaltyTypeFilter(
+                event.target.value
+              );
+
+              setLoyaltyStageFilter("");
+              setLoyaltyVisibleCount(15);
+            }}
+            style={{
+              ...inputStyle,
+              flex: "0 1 170px",
+              width: "170px",
+              maxWidth: "100%",
+              marginBottom: 0,
+              backgroundColor: "#faf7f2",
+              color: "#4b2e1f",
+              border: "1px solid #d6c7b8",
+              textAlign: "center",
+            }}
+          >
+            <option value="">
+              جميع أنظمة الولاء
+            </option>
+
+            <option value="classic">
+              Classic Loyalty
+            </option>
+
+            <option value="new">
+              New Loyalty
+            </option>
+          </select>
+
+          <select
+            value={loyaltyStageFilter}
+            onChange={(event) => {
+              setLoyaltyStageFilter(
+                event.target.value
+              );
+
+              setLoyaltyVisibleCount(15);
+            }}
+            style={{
+              ...inputStyle,
+              flex: "0 1 150px",
+              width: "150px",
+              maxWidth: "100%",
+              marginBottom: 0,
+              backgroundColor: "#faf7f2",
+              color: "#4b2e1f",
+              border: "1px solid #d6c7b8",
+              textAlign: "center",
+            }}
+          >
+            <option value="">
+              جميع مراحل الكرت
+            </option>
+
+            <option value="0">0</option>
+
+            {(
+              loyaltyTypeFilter === ""
+                ? Array.from(
+                    new Set([
+                      ...orderOptions,
+                      ...newLoyaltyOrderOptions,
+                    ])
+                  )
+                : getLoyaltyOrderOptions(
+                    loyaltyTypeFilter
+                  )
+            )
+              .filter(Boolean)
+              .map((option) => (
+                <option
+                  key={option}
+                  value={option}
+                >
+                  {option}
+                </option>
+              ))}
+          </select>
+
           <input
   className="paradise-loyalty-visits-filter"
   type="number"
-  placeholder="عدد الخدمات"
+  placeholder="العداد الداخلي"
   value={loyaltyVisitsFilter}
   onChange={(e) => setLoyaltyVisitsFilter(e.target.value)}
   style={{
@@ -74818,7 +76738,44 @@ if (screen === "potentialClients") {
                   <strong>{c.name || "-"}</strong>
                   <span>{c.phone || "-"}</span>
                   <span>{c.address || "-"}</span>
-                  <strong>{getVisitLabel(c.visits)}</strong>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "5px",
+                    }}
+                  >
+                    <strong>
+                      {getVisitLabel(
+                        c.visits,
+                        c.loyalty_type
+                      )}
+                    </strong>
+
+                    <span
+                      style={{
+                        fontSize: "9px",
+                        fontWeight: "800",
+                        padding: "3px 7px",
+                        borderRadius: "999px",
+                        whiteSpace: "nowrap",
+                        backgroundColor:
+                          c.loyalty_type === "new"
+                            ? "#e1ebdf"
+                            : "#ead8c8",
+                        color:
+                          c.loyalty_type === "new"
+                            ? "#375c3b"
+                            : "#73513a",
+                      }}
+                    >
+                      {c.loyalty_type === "new"
+                        ? "New Loyalty"
+                        : "Classic Loyalty"}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() =>
