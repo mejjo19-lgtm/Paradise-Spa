@@ -12277,28 +12277,203 @@ const getOrderFromStepIndex = (
   return cardCycle > 1 ? `(C${cardCycle}) ${label}` : label;
 };
 
+const getSharedAppointmentOrderVisits = (
+  client,
+  orderValue,
+  appointmentLoyaltyType
+) => {
+  const visitsValue = orderToVisits(
+    orderValue,
+    appointmentLoyaltyType
+  );
+
+  if (!client || visitsValue === null) {
+    return null;
+  }
+
+  const currentClientLoyaltyType =
+    client.loyalty_type === "new"
+      ? "new"
+      : "classic";
+
+  if (
+    appointmentLoyaltyType ===
+    currentClientLoyaltyType
+  ) {
+    return visitsValue;
+  }
+
+  const currentVisits =
+    Number(client.visits || 0);
+
+  if (
+    !Number.isSafeInteger(currentVisits) ||
+    currentVisits < 0 ||
+    !Number.isSafeInteger(visitsValue) ||
+    visitsValue < 0 ||
+    visitsValue > 2147483647
+  ) {
+    return null;
+  }
+
+  /*
+    منع تسجيل المرحلة التاسعة
+    الكلاسيكية داخل النظام الجديد.
+  */
+
+  if (
+    currentClientLoyaltyType === "new" &&
+    visitsValue % 11 === 10
+  ) {
+    return null;
+  }
+
+  /*
+    السماح بتحديث العداد المشترك
+    بين النظامين دون قفزات غير آمنة.
+  */
+
+  const nextVisits =
+    getNextLoyaltyVisits(
+      currentVisits,
+      1,
+      currentClientLoyaltyType
+    );
+
+  const previousVisits =
+    getNextLoyaltyVisits(
+      currentVisits,
+      -1,
+      currentClientLoyaltyType
+    );
+
+  if (
+    visitsValue === currentVisits ||
+    visitsValue === nextVisits ||
+    visitsValue === previousVisits
+  ) {
+    return visitsValue;
+  }
+
+  return null;
+};
+const getNextSharedScheduleOrder = (
+  appointment,
+  direction,
+  loyaltyType
+) => {
+  const client = clients.find(
+    (item) =>
+      String(item.id) ===
+      String(appointment?.clientId || "")
+  );
+
+  const currentType =
+    client?.loyalty_type === "new"
+      ? "new"
+      : "classic";
+
+  if (
+    client &&
+    currentType !== loyaltyType
+  ) {
+    const currentVisits =
+      Number(client.visits || 0);
+
+    const appointmentVisits =
+      orderToVisits(
+        appointment?.order,
+        loyaltyType
+      );
+
+    if (
+      appointmentVisits !== currentVisits ||
+      !canAppointmentUpdateLoyaltyCounter(
+        client,
+        selectedScheduleDate
+      )
+    ) {
+      alert(
+        "رقم خدمة الموعد لا يطابق عداد الولاء الحالي. يرجى مراجعة البروفايل."
+      );
+
+      return null;
+    }
+
+    const nextVisits =
+      getNextLoyaltyVisits(
+        currentVisits,
+        direction,
+        currentType
+      );
+
+    if (
+      nextVisits === null ||
+      nextVisits < 1 ||
+      nextVisits > 2147483647
+    ) {
+      return null;
+    }
+
+    if (
+      loyaltyType === "new" &&
+      nextVisits % 11 === 10
+    ) {
+      alert(
+        "هذه المرحلة غير موجودة في نظام ولاء الموعد. يرجى تعديل العداد من البروفايل."
+      );
+
+      return null;
+    }
+
+    return getVisitLabel(
+      nextVisits,
+      loyaltyType
+    );
+  }
+
+  const currentIndex =
+    getOrderStepIndex(
+      appointment?.order,
+      loyaltyType
+    );
+
+  return getOrderFromStepIndex(
+    Math.max(0, currentIndex + direction),
+    loyaltyType
+  );
+};
+
 const stepScheduleOrder = (
   rowIndex,
   currentOrder,
   direction,
   loyaltyType = "classic"
 ) => {
-  const currentIndex =
-    getOrderStepIndex(
-      currentOrder,
-      loyaltyType
-    );
-
-  const nextIndex =
-    Math.max(0, currentIndex + direction);
+  const appointment = {
+    ...(
+      scheduleData[selectedScheduleDate]
+        ?.rows?.[rowIndex] || {}
+    ),
+    order: currentOrder,
+  };
 
   const nextOrder =
-    getOrderFromStepIndex(
-      nextIndex,
+    getNextSharedScheduleOrder(
+      appointment,
+      direction,
       loyaltyType
     );
 
-  updateScheduleRow(rowIndex, "order", nextOrder);
+  if (nextOrder === null) {
+    return;
+  }
+
+  updateScheduleRow(
+    rowIndex,
+    "order",
+    nextOrder
+  );
 };
   const paymentOptions = [
     "",
@@ -19152,13 +19327,11 @@ const getScheduleClientBadges = (
           : "classic";
 
       const visitsValue =
-        appointmentLoyaltyType ===
-        currentClientLoyaltyType
-          ? orderToVisits(
-              value,
-              appointmentLoyaltyType
-            )
-          : null;
+        getSharedAppointmentOrderVisits(
+          matchedClient,
+          value,
+          appointmentLoyaltyType
+        );
 
       const excludedOrderStatuses = [
         "Cancel",
@@ -19191,13 +19364,14 @@ const getScheduleClientBadges = (
         appointmentLoyaltyType !==
           currentClientLoyaltyType &&
         orderCanUpdateProfile &&
+        visitsValue === null &&
         orderToVisits(
           value,
           appointmentLoyaltyType
         ) !== null
       ) {
         alert(
-          "موعد العميلة الإضافية مسجل بنظام ولاء سابق. لن يتم تحديث عداد الولاء في البروفايل تلقائيًا. يرجى مراجعة الكرت."
+          "رقم خدمة العميلة الإضافية لا يتوافق مع المرحلة الحالية لبطاقة الولاء. يرجى مراجعة العداد."
         );
       }
 
@@ -21213,21 +21387,6 @@ const getScheduleClientBadges = (
           ? "new"
           : "classic";
 
-      /*
-        حماية عداد الولاء عند إلغاء
-        موعد مسجل بنظام ولاء سابق.
-      */
-
-      if (
-        appointmentLoyaltyType !==
-        currentClientLoyaltyType
-      ) {
-        alert(
-          "نظام ولاء الموعد مختلف عن نظام ولاء البروفايل الحالي. لم يتم خصم الطبعة تلقائيًا. يرجى مراجعة عداد الولاء."
-        );
-
-        return false;
-      }
 
       const currentVisits =
         Number(matchedClient.visits || 0);
@@ -21287,6 +21446,19 @@ const getScheduleClientBadges = (
         return false;
       }
 
+      if (
+        appointmentLoyaltyType !==
+        currentClientLoyaltyType
+      ) {
+        const confirmed = window.confirm(
+          "تم تغيير نظام ولاء العميلة منذ تسجيل الموعد. هل تريد خصم طبعة واحدة من بطاقة الولاء الحالية؟"
+        );
+
+        if (!confirmed) {
+          return false;
+        }
+      }
+
       const {
         data,
         error,
@@ -21297,7 +21469,7 @@ const getScheduleClientBadges = (
             numericClientId,
 
           p_expected_type:
-            appointmentLoyaltyType,
+            currentClientLoyaltyType,
 
           p_expected_visits:
             currentVisits,
@@ -23495,13 +23667,11 @@ const handleScheduleRowAction = (rowIndex, action) => {
           : "classic";
 
       const visitsValue =
-        appointmentLoyaltyType ===
-        currentClientLoyaltyType
-          ? orderToVisits(
-              value,
-              appointmentLoyaltyType
-            )
-          : null;
+        getSharedAppointmentOrderVisits(
+          matchedClientForOrder,
+          value,
+          appointmentLoyaltyType
+        );
 
       const excludedOrderStatuses = [
         "Cancel",
@@ -23532,13 +23702,14 @@ const handleScheduleRowAction = (rowIndex, action) => {
         appointmentLoyaltyType !==
           currentClientLoyaltyType &&
         orderCanUpdateProfile &&
+        visitsValue === null &&
         orderToVisits(
           value,
           appointmentLoyaltyType
         ) !== null
       ) {
         alert(
-          "الموعد مسجل بنظام ولاء سابق. لن يتم تحديث عداد الولاء في البروفايل تلقائيًا. يرجى مراجعة الكرت."
+          "رقم الخدمة لا يتوافق مع المرحلة الحالية لبطاقة الولاء. يرجى مراجعة العداد."
         );
       }
 
@@ -50229,20 +50400,16 @@ margin: "0 auto",
                                               selectedScheduleDate
                                             );
 
-                                          const currentIndex =
-                                            getOrderStepIndex(
-                                              extraClient.order,
+                                          const nextOrder =
+                                            getNextSharedScheduleOrder(
+                                              extraClient,
+                                              1,
                                               loyaltyType
                                             );
 
-                                          const nextOrder =
-                                            getOrderFromStepIndex(
-                                              Math.max(
-                                                0,
-                                                currentIndex + 1
-                                              ),
-                                              loyaltyType
-                                            );
+                                          if (nextOrder === null) {
+                                            return;
+                                          }
 
                                           updateAdditionalClientField(
                                             index,
@@ -50283,20 +50450,16 @@ margin: "0 auto",
                                               selectedScheduleDate
                                             );
 
-                                          const currentIndex =
-                                            getOrderStepIndex(
-                                              extraClient.order,
+                                          const nextOrder =
+                                            getNextSharedScheduleOrder(
+                                              extraClient,
+                                              -1,
                                               loyaltyType
                                             );
 
-                                          const nextOrder =
-                                            getOrderFromStepIndex(
-                                              Math.max(
-                                                0,
-                                                currentIndex - 1
-                                              ),
-                                              loyaltyType
-                                            );
+                                          if (nextOrder === null) {
+                                            return;
+                                          }
 
                                           updateAdditionalClientField(
                                             index,
