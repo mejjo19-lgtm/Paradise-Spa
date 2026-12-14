@@ -4183,6 +4183,7 @@ function fetchSharedClientLists() {
       "majed_tahani",
       "ماجد و تهاني",
     ],
+    ["other", "أخرى"],
   ];
 
   /*
@@ -65370,6 +65371,8 @@ if (screen === "printFrame") {
       display: "flex",
       flexDirection: "column",
       justifyContent: "center",
+      alignItems: "center",
+      textAlign: "center",
       gap: "6px",
     };
 
@@ -65911,7 +65914,7 @@ if (screen === "printFrame") {
                   : "الرصيد بعد المصروفات",
                 privateBudgetStats
                   .todayRow
-                  ?.availableToday ??
+                  ?.remaining ??
                   privateBudgetStats
                     .monthlyRemaining,
               ],
@@ -65999,6 +66002,7 @@ if (screen === "printFrame") {
                         "#fff",
                       border:
                         "1px solid rgba(194,159,130,0.30)",
+                      textAlign: "center",
                     }}
                   >
                     <div
@@ -66075,10 +66079,8 @@ if (screen === "printFrame") {
                   {[
                     "اليوم",
                     "الحد اليومي",
-                    "مرحل من السابق",
-                    "المتاح",
+                    "المرحل",
                     "مصروف اليوم",
-                    "المتبقي",
                   ].map(
                     (header) => (
                       <th
@@ -66139,9 +66141,7 @@ if (screen === "printFrame") {
                       {[
                         row.dailyLimit,
                         row.carriedFromPrevious,
-                        row.availableToday,
                         row.spentToday,
-                        row.remaining,
                       ].map(
                         (
                           value,
@@ -66159,12 +66159,12 @@ if (screen === "printFrame") {
                               fontWeight:
                                 850,
                               color:
-                                valueIndex ===
-                                  4 &&
-                                Number(
-                                  value
-                                ) < 0
-                                  ? "#a43f32"
+                                valueIndex === 1
+                                  ? Number(value) < 0
+                                    ? "#a43f32"
+                                    : Number(value) > 0
+                                      ? "#39734a"
+                                      : "#4b2e1f"
                                   : "#4b2e1f",
                             }}
                           >
